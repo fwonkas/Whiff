@@ -55,6 +55,17 @@ describe("settings", () => {
     expect(JSON.parse(readFileSync(settingsFile, "utf8"))).not.toHaveProperty("ballchasingToken");
   });
 
+  it("saving one ui or notification setting leaves the others as they were (2026-11-30: the tray icon reverted)", async () => {
+    const { api, settingsFile } = await start({ ui: { trayIcon: "white", theme: "dark" }, notifications: { stars: false } });
+    await api.patchConfig({ ui: { quitAfterReplays: true } });
+    await api.patchConfig({ notifications: { launch: false } });
+    const file = JSON.parse(readFileSync(settingsFile, "utf8"));
+    expect(file.ui).toEqual({ trayIcon: "white", theme: "dark", quitAfterReplays: true });
+    expect(file.notifications).toEqual({ stars: false, launch: false });
+    const view = await api.config();
+    expect(view.ui).toMatchObject({ trayIcon: "white", theme: "dark", quitAfterReplays: true });
+  });
+
   it("keeps ballchasing upload settings per kind of match, merging changes and reading group links", async () => {
     const { api, settingsFile } = await start({});
     const view = await api.config();

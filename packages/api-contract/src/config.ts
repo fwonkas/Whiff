@@ -156,17 +156,28 @@ export const ConfigPatch = z
     ballchasingUpload: z.boolean(),
     ballchasingUploads: z.object({ ranked: RulePatch, casual: RulePatch, tournament: RulePatch, private: RulePatch }).partial().strict(),
     shortcuts: z.object(Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a, Accelerator])) as Record<ShortcutAction, typeof Accelerator>).partial(),
-    notifications: NotificationSettings.partial(),
+    notifications: patchOf(NotificationSettings),
     startAtLogin: z.boolean(),
     port: z.number().int().min(1024).max(65535),
     allowLan: z.boolean(),
-    ui: UiSettings.partial(),
+    ui: patchOf(UiSettings),
   })
   .partial()
   .strict();
 export type ConfigPatch = z.infer<typeof ConfigPatch>;
 
 /** Settings that only take effect when the app restarts. */
+/**
+ * A patch of a settings object: each field optional, with no defaults or
+ * fallbacks. `.partial()` alone keeps them, and Zod 4 fills an absent field
+ * from its default, so saving one ui setting wrote every other back to its
+ * default (2026-11-30: the tray icon kept reverting).
+ */
+function patchOf<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const bare = (t: z.ZodType): z.ZodType => (t instanceof z.ZodDefault || t instanceof z.ZodCatch ? bare(t.def.innerType as z.ZodType) : t);
+  return z.object(Object.fromEntries(Object.entries(schema.shape).map(([k, t]) => [k, bare(t as z.ZodType).optional()])) as { [K in keyof T]: z.ZodOptional<z.ZodType<z.output<T[K]>, z.input<T[K]>>> });
+}
+
 export const RESTART_KEYS = ["dataDir", "port", "allowLan"] as const satisfies (keyof ConfigPatch)[];
 
 export interface ConfigResponse {
