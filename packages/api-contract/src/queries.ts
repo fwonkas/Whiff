@@ -55,7 +55,7 @@ export const FreeplayQuery = z.object({
   speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional(),
   /** Include short freeplay (under `shortSeconds`). */
   short: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
-  /** Start of the "recent days" chart (ms): freeplay and ranked matches since then, whatever the other filters. */
+  /** Start of the recent days and weeks (ms): freeplay and ranked matches since then, whatever the dates and speed. */
   recentSince: z.coerce.number().int().optional(),
 });
 export type FreeplayQuery = z.infer<typeof FreeplayQuery>;

@@ -278,3 +278,32 @@ a.row:hover {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+
+/* By week: a bar for the week's freeplay before its time; the table keeps the numbers. */
+.weeks {
+  width: 100%;
+}
+.weeks th:first-child,
+.weeks thead th:nth-child(2) {
+  text-align: left;
+}
+.weeks td:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.weekBar {
+  flex: 1;
+  min-width: 40px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+.weekFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--us);
+}

@@ -170,8 +170,10 @@ describe("GET /api/sessions", () => {
     expect((await api.freeplay({ until: first.startedAt + 1, short: true })).items.map((f) => f.sessionId)).toEqual([first.sessionId]);
     // Recent days only when asked for, then all freeplay and ranked results since.
     expect(long.recent).toEqual({ freeplay: [], ranked: [] });
-    const recent = await api.freeplay({ recentSince: 0 });
+    const recent = await api.freeplay({ recentSince: 0, short: true });
     expect(recent.recent.freeplay.length).toBe(all.items.length);
+    // Without short, only dedicated freeplay: none in these recordings.
+    expect((await api.freeplay({ recentSince: 0 })).recent.freeplay).toEqual([]);
     expect(recent.recent.ranked.length).toBeGreaterThan(0);
     expect(recent.warmup.warm.playSessions + recent.warmup.cold.playSessions).toBeGreaterThan(0);
     // Tags show on freeplay too.

@@ -651,7 +651,11 @@ export class StatsService {
         g.sessionIds.flatMap((id): WarmupEntry[] => {
           const s = this.get(id)?.session;
           if (!s) return [];
-          if (s.kind === "freeplay") return [{ kind: "freeplay", activeSeconds: Math.max(0, (s.endedAt - s.startedAt) / 1000 - s.pausedSeconds) }];
+          if (s.kind === "freeplay") {
+            // Only dedicated freeplay counts as warming up, unless short sessions are asked for.
+            const activeSeconds = Math.max(0, (s.endedAt - s.startedAt) / 1000 - s.pausedSeconds);
+            return q.short || activeSeconds >= SHORT_FREEPLAY_SECONDS ? [{ kind: "freeplay", activeSeconds }] : [];
+          }
           if (s.kind !== "match") return [];
           const me = s.players.find((p) => p.isMe);
           return [{ kind: "match", counted: isRanked(s.playlistId), outcome: s.outcome, score: me?.stats.score ?? null }];
@@ -660,7 +664,7 @@ export class StatsService {
 
     // Recent days: all freeplay, and ranked wins and losses.
     const since = q.recentSince;
-    const recentFreeplay = since === undefined ? [] : all.filter((f) => f.startedAt >= since).map((f) => ({ startedAt: f.startedAt, activeSeconds: f.activeSeconds }));
+    const recentFreeplay = since === undefined ? [] : all.filter((f) => f.startedAt >= since && long(f)).map((f) => ({ startedAt: f.startedAt, activeSeconds: f.activeSeconds }));
     const recentRanked =
       since === undefined
         ? []

@@ -18,6 +18,12 @@ const route = getRouteApi("/practice");
 /** Days in the "recent days" chart, today included. */
 export const RECENT_DAYS = 14;
 
+/** Weeks in the "by week" card, this one included. */
+export const RECENT_WEEKS = 12;
+
+/** Local midnight on the Monday `n` weeks before this week's. */
+const weekStart = (n: number, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) - 7 * n).getTime();
+
 /** Local midnight `n` days before today's. */
 const daysAgo = (n: number, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).getTime();
 
@@ -38,8 +44,9 @@ export function PracticePage() {
   const filters = route.useSearch();
   const navigate = useNavigate({ from: "/practice" });
   // Recomputed per render, but the same until midnight, so the query key holds.
-  const recentSince = daysAgo(RECENT_DAYS - 1);
-  const q = { ...rangeOf(filters), speed: filters.speed, short: filters.short, recentSince };
+  const daysSince = daysAgo(RECENT_DAYS - 1);
+  const weeksSince = weekStart(RECENT_WEEKS - 1);
+  const q = { ...rangeOf(filters), speed: filters.speed, short: filters.short, recentSince: Math.min(daysSince, weeksSince) };
   const freeplay = useFreeplay(q);
   const data = freeplay.data;
   const filtered = filters.from !== undefined || filters.to !== undefined || filters.speed !== undefined;
@@ -88,8 +95,9 @@ export function PracticePage() {
         </div>
         {data && (
           <aside className={styles.side} aria-label="Practice summary">
-            <RecentDays recent={data.recent} since={recentSince} />
-            <WarmupCard warmup={data.warmup} />
+            <RecentDays recent={data.recent} since={daysSince} short={!!filters.short} />
+            <WeeksCard recent={data.recent} since={weeksSince} short={!!filters.short} />
+            <WarmupCard warmup={data.warmup} short={!!filters.short} />
             <TouchTrend items={data.items} />
           </aside>
         )}
@@ -240,7 +248,7 @@ export function recentDays(recent: FreeplayResponse["recent"], since: number, da
   return out;
 }
 
-function RecentDays({ recent, since }: { recent: FreeplayResponse["recent"]; since: number }) {
+function RecentDays({ recent, since, short }: { recent: FreeplayResponse["recent"]; since: number; short: boolean }) {
   const days = useMemo(() => recentDays(recent, since), [recent, since]);
   const max = Math.max(30 * 60, ...days.map((d) => d.seconds));
   const total = days.reduce((n, d) => n + d.seconds, 0);
@@ -254,7 +262,8 @@ function RecentDays({ recent, since }: { recent: FreeplayResponse["recent"]; sin
       <div className={`muted ${styles.cardLabel}`}>
         <span id="recent-days">Last {RECENT_DAYS} days</span>
         <HelpTip about="Last 14 days">
-          Bars: freeplay each day (all of it, whatever the filters). Under them: that day’s ranked wins (W) and losses (L), a dot when you played none.
+          Bars: freeplay each day{short ? ", short sessions included" : " in sessions of 5 minutes or more"}, whatever the dates and speed picked. Under them: that
+          day’s ranked wins (W) and losses (L), a dot when you played none.
         </HelpTip>
       </div>
       <div className={`num ${styles.cardValue}`}>{formatDuration(total)}</div>
@@ -313,6 +322,87 @@ function RecentDays({ recent, since }: { recent: FreeplayResponse["recent"]; sin
   );
 }
 
+/** Freeplay and ranked results by week (Monday to Sunday), oldest first. */
+export function recentWeeks(recent: FreeplayResponse["recent"], since: number, weeks = RECENT_WEEKS) {
+  const starts = Array.from({ length: weeks + 1 }, (_, i) => {
+    const d = new Date(since);
+    d.setDate(d.getDate() + 7 * i);
+    return d.getTime();
+  });
+  const out = starts.slice(0, weeks).map((start) => ({ start, seconds: 0, wins: 0, losses: 0 }));
+  const index = (at: number) => starts.findIndex((s, i) => i < weeks && at >= s && at < starts[i + 1]!);
+  for (const f of recent.freeplay) {
+    const i = index(f.startedAt);
+    if (i >= 0) out[i]!.seconds += f.activeSeconds;
+  }
+  for (const m of recent.ranked) {
+    const i = index(m.startedAt);
+    if (i >= 0) out[i]![m.outcome === "win" ? "wins" : "losses"]++;
+  }
+  return out;
+}
+
+/**
+ * Each week's freeplay beside its ranked results, newest first: a table, so
+ * the two measures sit side by side without sharing an axis.
+ */
+function WeeksCard({ recent, since, short }: { recent: FreeplayResponse["recent"]; since: number; short: boolean }) {
+  // From the first week with anything in it, newest first.
+  const weeks = useMemo(() => {
+    const all = recentWeeks(recent, since);
+    const first = all.findIndex((w) => w.seconds > 0 || w.wins + w.losses > 0);
+    return first < 0 ? [] : all.slice(first).reverse();
+  }, [recent, since]);
+  if (weeks.length === 0) return null;
+  const max = Math.max(60 * 60, ...weeks.map((w) => w.seconds));
+  const label = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return (
+    <section className={`card ${styles.card}`} aria-labelledby="by-week">
+      <div className={`muted ${styles.cardLabel}`}>
+        <span id="by-week">By week</span>
+        <HelpTip about="By week">
+          Each week (Monday to Sunday) of the last {RECENT_WEEKS}: freeplay{short ? ", short sessions included" : " in sessions of 5 minutes or more"}, and your ranked
+          win rate with wins–losses. A few matches in a week say little; look for a pattern over several weeks.
+        </HelpTip>
+      </div>
+      <table className={`${styles.table} ${styles.weeks}`}>
+        <thead>
+          <tr>
+            <th scope="col">Week of</th>
+            <th scope="col">Freeplay</th>
+            <th scope="col">Ranked</th>
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((w) => {
+            const n = w.wins + w.losses;
+            return (
+              <tr key={w.start}>
+                <th scope="row">{label(w.start)}</th>
+                <td>
+                  <span className={styles.weekBar}>
+                    <span className={styles.weekFill} style={{ width: `${(w.seconds / max) * 100}%` }} />
+                  </span>
+                  <span className="num">{w.seconds ? formatDuration(w.seconds) : "—"}</span>
+                </td>
+                <td className="num">
+                  {n ? (
+                    <>
+                      {formatPercent(w.wins / n)} <span className="muted">{`${w.wins}–${w.losses}`}</span>
+                    </>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 /** A bar from the baseline up, with 4 px rounded top corners. */
 function roundedTop(x: number, base: number, w: number, h: number) {
   const r = Math.min(4, w / 2, h);
@@ -320,7 +410,7 @@ function roundedTop(x: number, base: number, w: number, h: number) {
   return `M${x},${base}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${base}Z`;
 }
 
-function WarmupCard({ warmup }: { warmup: FreeplayResponse["warmup"] }) {
+function WarmupCard({ warmup, short }: { warmup: FreeplayResponse["warmup"]; short: boolean }) {
   const minutes = Math.round(warmup.minSeconds / 60);
   const rows: [string, WarmupSide][] = [
     ["Warmed up", warmup.warm],
@@ -332,8 +422,8 @@ function WarmupCard({ warmup }: { warmup: FreeplayResponse["warmup"] }) {
       <div className={`muted ${styles.cardLabel}`}>
         <span id="warmup">Warming up</span>
         <HelpTip about="Warming up">
-          Play sessions (in the dates picked) that began with at least {minutes} minutes of freeplay before the first match, against those that didn’t, on
-          their ranked wins and losses. Score is yours, per match. With few sessions on one side, a difference is likely chance; other things differ too
+          Play sessions (in the dates picked) that began with {short ? `at least ${minutes} minutes of freeplay` : `a freeplay session of ${minutes} minutes or more`}{" "}
+          before the first match, against those that didn’t, on their ranked wins and losses. Score is yours, per match. With few sessions on one side, a difference is likely chance; other things differ too
           (time of day, how tired you are).
         </HelpTip>
       </div>

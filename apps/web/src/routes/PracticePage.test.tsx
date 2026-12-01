@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiClient, FreeplayItem, FreeplayResponse } from "@rl/api-contract";
 import { ApiProvider } from "../lib/api.tsx";
 import { makeRouter } from "../router.tsx";
-import { formatDuration, recentDays } from "./PracticePage.tsx";
+import { formatDuration, recentDays, recentWeeks } from "./PracticePage.tsx";
 
 const at = (d: string) => new Date(d).getTime();
 
@@ -84,13 +84,14 @@ describe("Practice screen", () => {
     expect(rows[0]).toHaveTextContent("54 km/h");
   });
 
-  it("asks the server with the filters in the URL, and the recent days since 13 days ago", async () => {
+  it("asks the server with the filters in the URL, and recent results since the earlier of 13 days and 11 weeks ago", async () => {
     const { api } = renderAt("/practice?speed=85&short=true&from=2026-11-01");
     await screen.findByRole("region", { name: "Freeplay" });
     const q = vi.mocked(api.freeplay).mock.calls[0]![0]!;
     expect(q).toMatchObject({ speed: 85, short: true, since: new Date(2026, 10, 1).getTime() });
     const today = new Date();
-    expect(q.recentSince).toBe(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 13).getTime());
+    // Monday 11 weeks before this week's: always before 13 days ago.
+    expect(q.recentSince).toBe(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) - 77).getTime());
   });
 
   it("filters by speed and shows short sessions on request", async () => {
@@ -143,6 +144,25 @@ describe("recentDays", () => {
     expect(days).toHaveLength(14);
     expect(days.map((d) => d.seconds).slice(0, 2)).toEqual([600, 300]);
     expect(days.at(-1)).toMatchObject({ wins: 2, losses: 1 });
+  });
+});
+
+describe("recentWeeks", () => {
+  it("puts freeplay and ranked results into weeks from Monday", () => {
+    const since = new Date(2026, 8, 14).getTime(); // a Monday
+    const weeks = recentWeeks(
+      {
+        freeplay: [
+          { startedAt: new Date(2026, 8, 20, 23).getTime(), activeSeconds: 900 }, // Sunday: week 1
+          { startedAt: new Date(2026, 8, 21, 1).getTime(), activeSeconds: 600 }, // Monday: week 2
+        ],
+        ranked: [{ startedAt: new Date(2026, 11, 6, 20).getTime(), outcome: "loss" }],
+      },
+      since,
+    );
+    expect(weeks).toHaveLength(12);
+    expect(weeks.slice(0, 2).map((w) => w.seconds)).toEqual([900, 600]);
+    expect(weeks.at(-1)).toMatchObject({ wins: 0, losses: 1 });
   });
 });
 
