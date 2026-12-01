@@ -755,7 +755,8 @@ function focusGame(): Promise<void> | void {
 }
 
 function refreshTray() {
-  if (!tray || !collector) return;
+  // The game connection's close can still report a status while quitting, after the tray is gone (2026-12-01: "Tray is destroyed").
+  if (!tray || tray.isDestroyed() || quitting || !collector) return;
   const s = collector.status();
   tray.setImage(icon(s.paused));
   const last = lastSessionLine(s);
@@ -998,6 +999,7 @@ async function quit(how: "quit" | "restart" = "quit") {
     await collector?.stop();
   } finally {
     tray?.destroy();
+    tray = null;
     if (updateReady) {
       log(`installing update ${updateReady}${how === "restart" ? " and restarting" : ""}`);
       // Starts the installer and quits (before-quit lets it through: quitting is set).
