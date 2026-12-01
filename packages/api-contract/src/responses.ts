@@ -259,8 +259,9 @@ export type FreeplayItem = FreeplaySummary & {
 export interface FreeplayResponse {
   /** Newest first. */
   items: FreeplayItem[];
-  /** Freeplay under a minute left out (when `short` isn't set). */
+  /** Short freeplay left out (when `short` isn't set): under `shortSeconds` of play. */
   hiddenShort: number;
+  shortSeconds: number;
   /** Speeds in the date range (whatever the speed filter), for the speed chip; null is unknown. */
   speeds: { percent: number | null; count: number }[];
   totals: { sessions: number; activeSeconds: number; touches: number };

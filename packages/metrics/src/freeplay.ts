@@ -1,7 +1,11 @@
 import type { Outcome } from "@rl/domain";
 
-/** Freeplay shorter than this (not counting pauses) is left out of the list unless asked for: a quick ball chase, not practice. */
-export const SHORT_FREEPLAY_SECONDS = 60;
+/**
+ * Freeplay shorter than this (not counting pauses) is left out of the list
+ * unless asked for: mostly a few minutes while queueing, not practice
+ * (Joe, 2026-12-01: 5 minutes, up from 1).
+ */
+export const SHORT_FREEPLAY_SECONDS = 5 * 60;
 
 /** Freeplay before a play session's first match that counts as warming up. */
 export const WARMUP_SECONDS = 5 * 60;

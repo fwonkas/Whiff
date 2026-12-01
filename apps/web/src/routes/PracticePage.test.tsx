@@ -41,6 +41,7 @@ const items = [
 const response: FreeplayResponse = {
   items,
   hiddenShort: 2,
+  shortSeconds: 300,
   speeds: [
     { percent: 85, count: 2 },
     { percent: 100, count: 1 },
@@ -97,7 +98,7 @@ describe("Practice screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Game speed:\s*Any speed$/ }));
     await userEvent.click(screen.getByRole("link", { name: /^100%\s*1$/, hidden: true }));
     expect(router.state.location.search).toEqual({ speed: 100 });
-    await userEvent.click(screen.getByRole("button", { name: /Under a minute/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Under 5 min/ }));
     expect(router.state.location.search).toEqual({ speed: 100, short: true });
   });
 

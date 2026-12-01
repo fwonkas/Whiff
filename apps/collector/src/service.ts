@@ -673,6 +673,7 @@ export class StatsService {
     return {
       items,
       hiddenShort: q.short ? 0 : atSpeed.length - items.length,
+      shortSeconds: SHORT_FREEPLAY_SECONDS,
       speeds: [...speeds].map(([percent, count]) => ({ percent, count })).sort((a, b) => (a.percent ?? 1e9) - (b.percent ?? 1e9)),
       totals: { sessions: items.length, activeSeconds: items.reduce((n, f) => n + f.activeSeconds, 0), touches: items.reduce((n, f) => n + f.touches, 0) },
       warmup: { minSeconds: WARMUP_SECONDS, ...warmupSplit(entries) },

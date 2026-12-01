@@ -65,10 +65,10 @@ export function PracticePage() {
                   type="button"
                   className={`chip ${chipStyles.other}`}
                   aria-pressed={!!filters.short}
-                  title="Freeplay under a minute"
+                  title={`Freeplay under ${formatMinutes(data.shortSeconds)}, mostly while queueing`}
                   onClick={() => void navigate({ search: (prev: PracticeFilters) => ({ ...prev, short: prev.short ? undefined : (true as const) }) })}
                 >
-                  Under a minute
+                  Under {formatMinutes(data.shortSeconds)}
                   {!filters.short && <span className={`num ${chipStyles.count}`}>{data.hiddenShort}</span>}
                 </button>
               </div>

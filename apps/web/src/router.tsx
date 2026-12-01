@@ -80,7 +80,7 @@ export const trendsRoute = createRoute({
 export const PracticeFilters = z.object({
   /** Game speed as a whole percent, or "unknown". */
   speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional().catch(undefined),
-  /** Show freeplay under a minute too. */
+  /** Show short freeplay too (under 5 minutes). */
   short: z.literal(true).optional().catch(undefined),
   from: DateParam,
   to: DateParam,

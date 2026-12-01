@@ -53,7 +53,7 @@ export const FreeplayQuery = z.object({
   until: z.coerce.number().int().optional(),
   /** Game speed as a whole percent (85, 100); "unknown" for sessions whose speed couldn't be measured. */
   speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional(),
-  /** Include freeplay under a minute. */
+  /** Include short freeplay (under `shortSeconds`). */
   short: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
   /** Start of the "recent days" chart (ms): freeplay and ranked matches since then, whatever the other filters. */
   recentSince: z.coerce.number().int().optional(),
