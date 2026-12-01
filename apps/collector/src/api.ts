@@ -259,8 +259,6 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     return q.success ? c.json(service.trends(q.data)) : invalid(c, q.error);
   });
 
-  app.get("/api/splits", (c) => c.json(service.splits()));
-
   app.get("/api/play-sessions", (c) => {
     const q = PlaySessionsQuery.safeParse(c.req.query());
     return q.success ? c.json(service.playSessions(q.data)) : invalid(c, q.error);

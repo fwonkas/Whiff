@@ -68,16 +68,9 @@ export function AppShell() {
             <Link to="/practice" className={styles.navLink} activeOptions={{ includeSearch: false }}>
               Practice
             </Link>
-            {ui.showTrendsPractice && (
-              <Link
-                to="/trends"
-                search={ui.defaultTeamSize ? { teamSize: ui.defaultTeamSize, ...(ui.defaultWith ? { with: ui.defaultWith } : {}) } : {}}
-                className={styles.navLink}
-                activeOptions={{ includeSearch: false }}
-              >
-                Trends
-              </Link>
-            )}
+            <Link to="/trends" className={styles.navLink} activeOptions={{ includeSearch: false }}>
+              Trends
+            </Link>
             <Link to="/about" className={styles.navLink}>
               About
             </Link>

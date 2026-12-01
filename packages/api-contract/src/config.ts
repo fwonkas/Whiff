@@ -113,6 +113,12 @@ export const UiSettings = z.object({
   quitAfterReplays: z.boolean().default(false),
   /** Desktop app: open the dashboard every time Whiff starts, start at sign-in included (it always does on the very first start). */
   openDashboardOnLaunch: z.boolean().default(false),
+  /** Trends: the modes shown when the address doesn't say (2s by default; several combine). */
+  trendsModes: z
+    .array(z.number().int().min(1).max(3))
+    .min(1)
+    .catch([2])
+    .default([2]),
   /** Practice page: count every decided match, not only ranked 1s, 2s and 3s. */
   practiceAllMatches: z.boolean().default(false),
   /** Desktop app: the tray icon, in color or one color to suit a light or dark taskbar. */

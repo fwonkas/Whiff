@@ -240,16 +240,24 @@ describe("GET /api/sessions/:id", () => {
 });
 
 describe("trends, splits and practice", () => {
-  it("returns requested series for one team size", async () => {
-    const t = await api.trends({ metrics: "touchShare,air", teamSize: 2 } as never);
-    expect(t.matches).toBe(11); // 2 solo + 9 with the teammate in the loaded recordings
-    expect(Object.keys(t.series)).toEqual(["touchShare", "air"]);
-    expect(t.series.touchShare!.points).toHaveLength(11);
-  });
-
-  it("splits include solo and teammate rows", async () => {
-    const { splits } = await api.splits();
-    expect(splits.map((s) => s.name)).toContain("With a known teammate");
+  it("trends: ranked matches of the modes picked, wins against losses, a stat over time and splits", async () => {
+    const list = (await api.sessions({ kind: "match", limit: 500 })).items;
+    const ranked2s = list.filter((s) => s.playlistId === 11);
+    const t = await api.trends({ modes: "2", stat: "touchShare", tz: "America/Chicago" });
+    expect(t.matches).toBe(ranked2s.length);
+    expect(t.decided).toBe(ranked2s.filter((s) => s.outcome === "win" || s.outcome === "loss").length);
+    expect(t.series.stat).toBe("touchShare");
+    expect(t.series.points.map((p) => p.sessionId).sort()).toEqual(ranked2s.filter((s) => s.touchShare !== null).map((s) => s.id).sort());
+    expect(t.stats.whiffs).toMatchObject({ label: "Whiffs", source: "replay", better: "lower" });
+    expect(t.winsVsLosses.every((r) => r.a.n + r.b.n <= t.decided)).toBe(true);
+    expect(t.splits.map((s) => s.label)).toContain("Solo");
+    // Several modes, and every standard match (casual too).
+    const both = await api.trends({ modes: "1,2", all: true });
+    const { PLAYLISTS } = await import("@rl/schema");
+    const pl = (id: number | null) => (id === null ? undefined : PLAYLISTS[id]);
+    const standard = list.filter((s) => [1, 2].includes(pl(s.playlistId)?.teamSize ?? 0) && !pl(s.playlistId)?.nonStandard);
+    expect(both.matches).toBe(standard.length);
+    expect(both.matches).toBeGreaterThan(t.matches);
   });
 
   it("tagging a pack turns on its success rate", async () => {
@@ -347,12 +355,12 @@ describe("play sessions", () => {
     const sessions = (await local.sessions({ kind: "match" })).items;
     expect(new Set(sessions.map((s) => s.playSessionId)).size).toBe(3);
 
-    const splits = (await local.splits()).splits.filter((s) => s.name.includes("play session"));
-    // Finished matches only: 3 of 2s, 2 of 1s and 1 casual (the other was left early).
-    expect(splits.map((s) => [s.name, s.split.matches])).toEqual([
-      ["Matches 1–3 of a play session", 6],
-      ["Matches 4–6 of a play session", 3],
-      ["Matches 7 and later of a play session", 3],
+    // Place in the night, across modes and every match: finished matches only (one casual was left early).
+    const splits = (await local.trends({ modes: "1,2,3", all: true })).splits.filter((s) => s.group === "Match of the night");
+    expect(splits.map((s) => [s.label, s.matches])).toEqual([
+      ["1st–2nd", 5], // 1 casual (the other left early), 2 of 1s, 2 of 2s
+      ["3rd–5th", 3],
+      ["6th and later", 4],
     ]);
   });
 });

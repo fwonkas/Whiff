@@ -1,0 +1,282 @@
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.filters button.chip {
+  cursor: pointer;
+}
+
+/* Wins vs losses and Over time side by side when wide; Splits under them. */
+.sections {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  align-items: start;
+}
+.sections > :last-child {
+  grid-column: 1 / -1;
+}
+
+.card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
+}
+.n {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Wins vs losses */
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.compare th,
+.compare td {
+  padding: 8px 10px 8px 0;
+  border-top: 1px solid var(--rule);
+  text-align: right;
+  vertical-align: top;
+}
+.compare thead th {
+  border-top: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.compare th:first-child {
+  text-align: left;
+}
+.compare tbody th {
+  font-weight: 500;
+}
+.compare tr[data-verdict="chance"] {
+  color: var(--text-muted);
+}
+.statLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.statLink:hover {
+  color: var(--us);
+}
+.verdict {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.verdict[data-verdict="likely"] {
+  background: var(--us);
+  color: var(--bg);
+}
+.verdict[data-verdict="maybe"] {
+  border: 1px solid var(--us);
+  color: var(--us);
+}
+.verdict[data-verdict="chance"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.more {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--us);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Phones: each stat as a card, the numbers on a second line. */
+@media (max-width: 600px) {
+  .compare thead {
+    display: none;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-areas:
+      "stat stat sure"
+      "wins losses diff";
+    gap: 4px 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .compare th,
+  .compare td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .compare th {
+    grid-area: stat;
+  }
+  .compare td:nth-of-type(1) {
+    grid-area: wins;
+  }
+  .compare td:nth-of-type(2) {
+    grid-area: losses;
+  }
+  .compare td:nth-of-type(3) {
+    grid-area: diff;
+  }
+  .compare td:nth-of-type(4) {
+    grid-area: sure;
+    text-align: right;
+  }
+  .compare td[data-label]:not([data-label="How sure"])::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+}
+
+/* Over time */
+.select {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.summary {
+  margin: 0;
+  font-size: 14px;
+}
+.chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.axis {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+.mean {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+.line {
+  fill: none;
+  stroke: var(--us);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* Win: filled; loss: hollow; left early: small and grey. Shape, not just color. */
+.dot {
+  fill: var(--us);
+  opacity: 0.55;
+}
+.dot[data-outcome="loss"] {
+  fill: var(--surface);
+  stroke: var(--us);
+  stroke-width: 1.5;
+}
+.dot[data-outcome="abandoned"] {
+  fill: var(--text-muted);
+  opacity: 0.4;
+}
+.dot:hover {
+  opacity: 1;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Splits */
+.splitGroups {
+  display: grid;
+  gap: 20px 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+}
+.split {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.split caption {
+  padding-bottom: 6px;
+  text-align: left;
+  font-weight: 600;
+}
+.split th,
+.split td {
+  padding: 6px 10px 6px 0;
+  border-top: 1px solid var(--rule);
+  text-align: right;
+  vertical-align: top;
+}
+.split thead th,
+.split thead td {
+  border-top: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.split tbody th {
+  text-align: left;
+  font-weight: 500;
+}
+.split td,
+.split td .n {
+  white-space: nowrap;
+}
+.split tr[data-few] {
+  color: var(--text-muted);
+}

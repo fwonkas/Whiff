@@ -1,3 +1,4 @@
+import { TREND_STAT_KEYS, type TrendStatKey } from "@rl/metrics";
 import { z } from "zod";
 
 /**
@@ -65,30 +66,25 @@ export type FreeplayQuery = z.infer<typeof FreeplayQuery>;
 export const SummaryQuery = SessionsQuery.pick({ teamSize: true, playlist: true, with: true, result: true, replay: true, starred: true, tag: true, since: true, until: true });
 export type SummaryQuery = z.infer<typeof SummaryQuery>;
 
-export const METRIC_NAMES = [
-  "touchShare",
-  "medianTouchSpeed",
-  "hardTouches",
-  "contestedTouches",
-  "possessionRuns",
-  "air",
-  "goals",
-  "saves",
-  "shotConversion",
-] as const;
-export const MetricName = z.enum(METRIC_NAMES);
 
+/** The Trends page. */
 export const TrendsQuery = z.object({
-  /** Comma-separated metric names. */
-  metrics: z
+  /** Comma-separated team sizes, "2" or "2,3". Default 2s. */
+  modes: z
     .string()
-    .default(METRIC_NAMES.join(","))
-    .transform((s) => s.split(",").filter(Boolean))
-    .pipe(z.array(MetricName).min(1)),
-  teamSize: TeamSize.optional(),
-  playlist: z.coerce.number().int().optional(),
+    .default("2")
+    .transform((s) => [...new Set(s.split(",").filter(Boolean).map(Number))].sort())
+    .pipe(z.array(z.number().int().min(1).max(3)).min(1)),
   with: WithFilter.optional(),
-  window: z.coerce.number().int().min(1).max(50).default(5),
+  since: z.coerce.number().int().optional(),
+  until: z.coerce.number().int().optional(),
+  /** Every standard match (casual, tournaments, private too), not only ranked. */
+  all: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
+  /** The stat over time. */
+  stat: z.enum(TREND_STAT_KEYS as [TrendStatKey, ...TrendStatKey[]]).default("score"),
+  window: z.coerce.number().int().min(1).max(50).default(10),
+  /** The page's time zone (IANA), for time of day and weekday. */
+  tz: z.string().max(64).optional(),
 });
 export type TrendsQuery = z.input<typeof TrendsQuery>;
 

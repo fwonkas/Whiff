@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type {
   SessionReplay,
   DetailGoal,
@@ -17,6 +18,7 @@ import type {
   SessionsQuery,
   SummaryQuery,
   TrendsResponse,
+  TrendsQuery,
 } from "@rl/api-contract";
 import type { Session } from "@rl/domain";
 import {
@@ -26,27 +28,44 @@ import {
   attackUp,
   groupPlaySessions,
   matchMetrics,
-  playSessionSplits,
   type PlaySessionGroup,
   practiceSpeed,
   practiceSummary,
-  series,
-  SERIES_METRICS,
   SHORT_FREEPLAY_SECONDS,
   speedPercent,
   WARMUP_SECONDS,
   warmupSplit,
   type FreeplaySummary,
   type WarmupEntry,
-  standardSplits,
   type MatchMetrics,
   type PlayerReplayMetrics,
-  type SeriesMetric,
+  statSeries,
+  TREND_STAT_KEYS,
+  TREND_STATS,
+  trendSplits,
+  type TrendMatch,
+  type TrendStat,
+  winsVsLosses,
 } from "@rl/metrics";
 import { nonStandardPlaylists, isNonStandard, PLAYLISTS } from "@rl/schema";
 
 /** Online Freeplay: freeplay with others in the lobby. */
 const ONLINE_FREEPLAY = 73;
+/** Local hour and weekday (0 Monday) of a time, in a time zone (the server's when none or unknown). */
+function localTime(tz: string | undefined): (at: number) => { hour: number; weekday: number } {
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23", weekday: "short" });
+  } catch {
+    fmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", weekday: "short" });
+  }
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return (at) => {
+    const parts = fmt.formatToParts(at);
+    return { hour: Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24, weekday: days.indexOf(parts.find((p) => p.type === "weekday")?.value ?? "Mon") };
+  };
+}
+
 /** Ranked 1s, 2s and 3s: not the ranked extra modes. */
 const isRankedStandard = (playlistId: number | null) => playlistId !== null && PLAYLISTS[playlistId]?.ranked === true && !PLAYLISTS[playlistId]?.nonStandard;
 
@@ -538,19 +557,48 @@ export class StatsService {
     };
   }
 
-  trends(q: { metrics: SeriesMetric[]; window: number } & Partial<SummaryQuery>): TrendsResponse {
-    const ms = this.standardMetricsFor(q);
-    const out: TrendsResponse["series"] = {};
-    for (const metric of q.metrics) {
-      const def = SERIES_METRICS[metric];
-      out[metric] = { label: def.label, unit: def.unit, points: series(ms, metric, q.window) };
+  /**
+   * The Trends page: matches of the modes picked (ranked unless `all`), each
+   * stat in wins against losses, one stat over time, and splits. Local time
+   * of day and weekday come from `tz`, the page's time zone.
+   */
+  trends(q: z.output<typeof TrendsQuery>): TrendsResponse {
+    const modes = new Set(q.modes);
+    const ms = this.matchMetricsFor({ with: q.with, since: q.since, until: q.until }).filter(
+      (m) => m.teamSize !== null && modes.has(m.teamSize) && !isNonStandard(m.playlistId) && (q.all || isRankedStandard(m.playlistId)),
+    );
+    const index = this.playSessionIndex();
+    // The result of the match before each one in its play session.
+    const previous = new Map<string, "win" | "loss" | null>();
+    for (const g of index.groups) {
+      let last: "win" | "loss" | null = null;
+      for (const id of g.sessionIds) {
+        const s = this.get(id)?.session;
+        if (s?.kind !== "match") continue;
+        previous.set(id, last);
+        last = s.outcome === "win" || s.outcome === "loss" ? s.outcome : null;
+      }
     }
-    return { matches: ms.length, series: out };
-  }
-
-  splits() {
-    const ms = this.standardMetricsFor({});
-    return { splits: [...standardSplits(ms), ...playSessionSplits(ms, this.playSessionIndex().position)] };
+    const local = localTime(q.tz);
+    const mine = this.myReplayMetrics();
+    const rows: TrendMatch[] = ms.map((m) => ({
+      m,
+      r: mine.get(m.sessionId),
+      position: index.position.get(m.sessionId) ?? 0,
+      previous: previous.get(m.sessionId) ?? null,
+      ...local(m.startedAt),
+    }));
+    const decided = rows.filter((t) => t.m.outcome === "win" || t.m.outcome === "loss");
+    return {
+      matches: rows.length,
+      decided: decided.length,
+      wins: decided.filter((t) => t.m.outcome === "win").length,
+      analyzed: decided.filter((t) => t.r !== undefined).length,
+      stats: Object.fromEntries(TREND_STAT_KEYS.map((k) => [k, ((s: TrendStat) => ({ label: s.label, unit: s.unit, source: s.source, better: s.better, scoreboard: !!s.scoreboard }))(TREND_STATS[k])])) as TrendsResponse["stats"],
+      winsVsLosses: winsVsLosses(rows),
+      series: { stat: q.stat, points: statSeries(rows, q.stat, q.window) },
+      splits: trendSplits(rows),
+    };
   }
 
   /** Moments to review in a match's replay, with replay frames where known. */

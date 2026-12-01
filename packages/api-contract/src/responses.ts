@@ -1,14 +1,15 @@
 import type { CarSummary, Outcome, PlayerStats, SessionKind } from "@rl/domain";
 import type {
+  SplitRow,
+  TrendPoint,
+  TrendStatKey,
+  WinLossRow,
   FreeplaySummary,
   MatchMetrics,
   PackType,
   MatchSetStats,
   ReplaySetStats,
   ReplayAnalysis,
-  SeriesMetric,
-  SeriesPoint,
-  Split,
   TouchOwner,
   WarmupSide,
   TrainingSummary,
@@ -237,12 +238,16 @@ export interface ReviewResponse {
 export type ReplayGotoResponse = { ok: true; status: "seeking" | "loading" | "open" | "launching" } | { ok: false; reason: string };
 
 export interface TrendsResponse {
+  /** Matches counted (decided and left early), and how many have an analyzed replay. */
   matches: number;
-  series: Partial<Record<SeriesMetric, { label: string; unit: string; points: SeriesPoint[] }>>;
-}
-
-export interface SplitsResponse {
-  splits: { name: string; split: Split }[];
+  decided: number;
+  wins: number;
+  analyzed: number;
+  /** Labels and units for every stat, for the page. */
+  stats: Record<TrendStatKey, { label: string; unit: string; source: "game" | "replay"; better: "higher" | "lower" | null; scoreboard: boolean }>;
+  winsVsLosses: WinLossRow[];
+  series: { stat: TrendStatKey; points: TrendPoint[] };
+  splits: SplitRow[];
 }
 
 export type PracticeItem = (FreeplaySummary | TrainingSummary) & { pack: Pack | null; arena: string | null };

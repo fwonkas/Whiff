@@ -407,3 +407,17 @@
   gap: 4px;
   user-select: text;
 }
+
+/* A row of labelled checkboxes (Trends' modes). */
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.checkLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}

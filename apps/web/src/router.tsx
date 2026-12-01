@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, redirect, type RouterHistory } from "@tanstack/react-router";
 import { z } from "zod";
 import { AppShell } from "./components/AppShell.tsx";
-import { UnfinishedPage } from "./components/UnfinishedPage.tsx";
 import { cachedUi, defaultSessionsSearch } from "./lib/ui-prefs.ts";
 import { MatchPage } from "./routes/MatchPage.tsx";
 import { PracticePage } from "./routes/PracticePage.tsx";
@@ -62,19 +61,28 @@ export const sessionRoute = createRoute({
   component: MatchPage,
 });
 
+export const TrendsFilters = z.object({
+  /** Team sizes, "2" or "2,3"; absent: Settings' default (2s unless changed). */
+  modes: z
+    .string()
+    .regex(/^[123](,[123])*$/)
+    .optional()
+    .catch(undefined),
+  with: z.enum(["solo", "party"]).optional().catch(undefined),
+  /** Every standard match, not only ranked. */
+  all: z.literal(true).optional().catch(undefined),
+  /** The stat over time. */
+  stat: z.string().max(40).optional().catch(undefined),
+  from: DateParam,
+  to: DateParam,
+});
+export type TrendsFilters = z.infer<typeof TrendsFilters>;
+
 export const trendsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/trends",
-  validateSearch: (search) => MatchFilters.parse(search),
-  // Trends compare like with like: no "all team sizes" view, 2v2 by default.
-  beforeLoad: ({ search }) => {
-    if (search.teamSize === undefined) throw redirect({ to: "/trends", search: { ...search, teamSize: 2 } });
-  },
-  component: () => (
-    <UnfinishedPage>
-      <TrendsPage />
-    </UnfinishedPage>
-  ),
+  validateSearch: (search) => TrendsFilters.parse(search),
+  component: TrendsPage,
 });
 
 export const PracticeFilters = z.object({

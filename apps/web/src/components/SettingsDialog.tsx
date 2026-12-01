@@ -381,6 +381,32 @@ function GeneralPanel({ config, save }: PanelProps) {
           />
         </Row>
       </Section>
+
+      <Section title="Trends" hint="The modes Trends opens with; with more than one, their matches count together. The mode chips still change it.">
+        <div className={styles.row}>
+          <div className={styles.rowLabel}>
+            <span id={`${id}-trends-modes`}>Modes</span>
+          </div>
+          <div className={`${styles.control} ${styles.checks}`} role="group" aria-labelledby={`${id}-trends-modes`}>
+            {[1, 2, 3].map((n) => {
+              const on = config.ui.trendsModes.includes(n);
+              return (
+                <label key={n} className={styles.checkLabel}>
+                  <input
+                    type="checkbox"
+                    className={styles.check}
+                    checked={on}
+                    // At least one mode stays on.
+                    disabled={on && config.ui.trendsModes.length === 1}
+                    onChange={(e) => ui({ trendsModes: (e.target.checked ? [...config.ui.trendsModes, n] : config.ui.trendsModes.filter((m) => m !== n)).sort() })}
+                  />
+                  {n}s
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      </Section>
     </>
   );
 }
@@ -944,15 +970,6 @@ function AdvancedPanel({ config, save }: PanelProps) {
             </div>
           </Row>
         ))}
-      </Section>
-      <Section title="Pages">
-        <Toggle
-          id={`${id}-pages`}
-          checked={config.ui.showTrendsPractice}
-          onChange={(v) => save({ ui: { showTrendsPractice: v } })}
-          label="Show Trends"
-        />
-        <p className={`muted ${styles.hint}`}>This page is still being built. Off: its link is hidden and its address opens Sessions.</p>
       </Section>
       <Section title="Replays">
         <Toggle

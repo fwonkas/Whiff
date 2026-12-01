@@ -22,7 +22,6 @@ export const keys = {
   summary: (q: Partial<SummaryQuery>) => ["rl", "summary", q] as const,
   session: (id: string) => ["rl", "session", id] as const,
   trends: (q: Partial<TrendsQuery>) => ["rl", "trends", q] as const,
-  splits: () => ["rl", "splits"] as const,
   practice: () => ["rl", "practice"] as const,
   playSessions: () => ["rl", "play-sessions"] as const,
   review: (id: string) => ["rl", "review", id] as const,
@@ -64,10 +63,6 @@ export function useTrends(q: Partial<TrendsQuery>) {
   return useQuery({ queryKey: keys.trends(q), queryFn: () => api.trends(q), placeholderData: keepPreviousData });
 }
 
-export function useSplits() {
-  const api = useApi();
-  return useQuery({ queryKey: keys.splits(), queryFn: () => api.splits() });
-}
 
 export function usePractice() {
   const api = useApi();

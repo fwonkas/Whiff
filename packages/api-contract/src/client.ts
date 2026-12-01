@@ -9,7 +9,6 @@ import type {
   PracticeResponse,
   SessionDetailResponse,
   SessionsResponse,
-  SplitsResponse,
   SummaryResponse,
   TagsResponse,
   TrendsResponse,
@@ -63,8 +62,8 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     sessions: (q: Partial<SessionsQuery> = {}) => get<SessionsResponse>("/api/sessions", q),
     summary: (q: Partial<SummaryQuery> = {}) => get<SummaryResponse>("/api/summary", q),
     session: (id: string) => get<SessionDetailResponse>(`/api/sessions/${encodeURIComponent(id)}`),
+    /** The Trends page: wins against losses, a stat over time and splits. */
     trends: (q: Partial<TrendsQuery> = {}) => get<TrendsResponse>("/api/trends", q as Params),
-    splits: () => get<SplitsResponse>("/api/splits"),
     playSessions: (q: Partial<PlaySessionsQuery> = {}) => get<PlaySessionsResponse>("/api/play-sessions", q),
     practice: () => get<PracticeResponse>("/api/practice"),
     /** The Practice page: freeplay sessions and their cards. */

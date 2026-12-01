@@ -249,6 +249,9 @@ a:hover {
   border: 1px solid var(--border-strong);
   color: var(--text-soft);
   white-space: nowrap;
+  /* As a button (a toggle) too. */
+  background: none;
+  font: inherit;
   font-size: 14px;
 }
 .chip[aria-disabled="true"] {

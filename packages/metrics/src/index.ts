@@ -7,3 +7,4 @@ export * from "./play-sessions.ts";
 export * from "./mvp.ts";
 export * from "./replay-analysis.ts";
 export * from "./freeplay.ts";
+export * from "./trends.ts";
