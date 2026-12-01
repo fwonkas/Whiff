@@ -47,7 +47,8 @@ import { nonStandardPlaylists, isNonStandard, PLAYLISTS } from "@rl/schema";
 
 /** Online Freeplay: freeplay with others in the lobby. */
 const ONLINE_FREEPLAY = 73;
-const isRanked = (playlistId: number | null) => playlistId !== null && PLAYLISTS[playlistId]?.ranked === true;
+/** Ranked 1s, 2s and 3s: not the ranked extra modes. */
+const isRankedStandard = (playlistId: number | null) => playlistId !== null && PLAYLISTS[playlistId]?.ranked === true && !PLAYLISTS[playlistId]?.nonStandard;
 
 /** The Tournament playlist: kept out of team-size filters, with a chip of its own. */
 const TOURNAMENT = 34;
@@ -630,6 +631,7 @@ export class StatsService {
 
   /** The Practice page: freeplay in the date range (filtered by speed, short ones left out unless asked for) and its cards. */
   freeplay(q: FreeplayQuery): FreeplayResponse {
+    const counted = (playlistId: number | null) => q.matches === "all" || isRankedStandard(playlistId);
     const inRange = (at: number) => (q.since === undefined || at >= q.since) && (q.until === undefined || at < q.until);
     const all = this.db
       .listSessionIds({ kinds: ["freeplay"] })
@@ -658,20 +660,20 @@ export class StatsService {
           }
           if (s.kind !== "match") return [];
           const me = s.players.find((p) => p.isMe);
-          return [{ kind: "match", counted: isRanked(s.playlistId), outcome: s.outcome, score: me?.stats.score ?? null }];
+          return [{ kind: "match", counted: counted(s.playlistId), outcome: s.outcome, score: me?.stats.score ?? null }];
         }),
       );
 
     // Recent days: all freeplay, and ranked wins and losses.
     const since = q.recentSince;
     const recentFreeplay = since === undefined ? [] : all.filter((f) => f.startedAt >= since && long(f)).map((f) => ({ startedAt: f.startedAt, activeSeconds: f.activeSeconds }));
-    const recentRanked =
+    const recentMatches =
       since === undefined
         ? []
         : this.db
             .listSessionIds({ kinds: ["match"], since })
             .map((r) => this.get(r.id)?.session)
-            .filter((s): s is Session => !!s && isRanked(s.playlistId) && (s.outcome === "win" || s.outcome === "loss"))
+            .filter((s): s is Session => !!s && counted(s.playlistId) && (s.outcome === "win" || s.outcome === "loss"))
             .map((s) => ({ startedAt: s.startedAt, outcome: s.outcome as "win" | "loss" }));
 
     return {
@@ -681,7 +683,7 @@ export class StatsService {
       speeds: [...speeds].map(([percent, count]) => ({ percent, count })).sort((a, b) => (a.percent ?? 1e9) - (b.percent ?? 1e9)),
       totals: { sessions: items.length, activeSeconds: items.reduce((n, f) => n + f.activeSeconds, 0), touches: items.reduce((n, f) => n + f.touches, 0) },
       warmup: { minSeconds: WARMUP_SECONDS, ...warmupSplit(entries) },
-      recent: { freeplay: recentFreeplay, ranked: recentRanked },
+      recent: { freeplay: recentFreeplay, matches: recentMatches },
     };
   }
 

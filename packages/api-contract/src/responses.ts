@@ -265,13 +265,14 @@ export interface FreeplayResponse {
   /** Speeds in the date range (whatever the speed filter), for the speed chip; null is unknown. */
   speeds: { percent: number | null; count: number }[];
   totals: { sessions: number; activeSeconds: number; touches: number };
-  /** Play sessions in the date range that began with dedicated freeplay (a session of 5+ minutes, or any freeplay with `short`, adding up to 5+ minutes before the first match) or not, on ranked matches. */
+  /** Play sessions in the date range that began with dedicated freeplay (a session of 5+ minutes, or any freeplay with `short`, adding up to 5+ minutes before the first match) or not, on the matches counted (`matches`). */
   warmup: { minSeconds: number; warm: WarmupSide; cold: WarmupSide };
   /**
    * Since `recentSince`, whatever the dates and speed (short freeplay only with `short`): for the recent days
    * and weeks (grouped by the page, in its time zone).
    */
-  recent: { freeplay: { startedAt: number; activeSeconds: number }[]; ranked: { startedAt: number; outcome: "win" | "loss" }[] };
+  /** Wins and losses in the matches counted (`matches`). */
+  recent: { freeplay: { startedAt: number; activeSeconds: number }[]; matches: { startedAt: number; outcome: "win" | "loss" }[] };
 }
 
 export interface PracticeResponse {

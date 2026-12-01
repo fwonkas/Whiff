@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import type { ApiClient, FreeplayItem, FreeplayResponse } from "@rl/api-contract";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_UI, type ApiClient, type FreeplayItem, type FreeplayResponse } from "@rl/api-contract";
 import { ApiProvider } from "../lib/api.tsx";
 import { makeRouter } from "../router.tsx";
 import { formatDuration, recentDays, recentWeeks } from "./PracticePage.tsx";
@@ -52,11 +52,15 @@ const response: FreeplayResponse = {
     warm: { playSessions: 2, matches: 8, wins: 5, losses: 3, avgScore: 412.4 },
     cold: { playSessions: 3, matches: 9, wins: 4, losses: 5, avgScore: 380 },
   },
-  recent: { freeplay: [], ranked: [] },
+  recent: { freeplay: [], matches: [] },
 };
 
 function renderAt(url: string, r: FreeplayResponse = response) {
   const api = { freeplay: vi.fn(async () => r) } as unknown as ApiClient;
+  return renderWith(api, url);
+}
+
+function renderWith(api: ApiClient, url: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = makeRouter(queryClient, createMemoryHistory({ initialEntries: [url] }));
   render(
@@ -70,6 +74,18 @@ function renderAt(url: string, r: FreeplayResponse = response) {
 }
 
 describe("Practice screen", () => {
+  // The settings are cached in the browser; one test's must not reach the next.
+  beforeEach(() => localStorage.clear());
+
+  it("counts every match once Settings says so", async () => {
+    const api = {
+      freeplay: vi.fn(async () => response),
+      config: vi.fn(async () => ({ ui: { ...DEFAULT_UI, practiceAllMatches: true } })),
+    } as unknown as ApiClient;
+    renderWith(api, "/practice");
+    await vi.waitFor(() => expect(vi.mocked(api.freeplay).mock.lastCall?.[0]).toMatchObject({ matches: "all" }));
+  });
+
   it("lists freeplay by day, each session linking to its page", async () => {
     renderAt("/practice");
     const list = await screen.findByRole("region", { name: "Freeplay" });
@@ -89,6 +105,8 @@ describe("Practice screen", () => {
     await screen.findByRole("region", { name: "Freeplay" });
     const q = vi.mocked(api.freeplay).mock.calls[0]![0]!;
     expect(q).toMatchObject({ speed: 85, short: true, since: new Date(2026, 10, 1).getTime() });
+    // Ranked 1s, 2s and 3s by default: the server's default, so not sent.
+    expect(q.matches).toBeUndefined();
     const today = new Date();
     // Monday 11 weeks before this week's: always before 13 days ago.
     expect(q.recentSince).toBe(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) - 77).getTime());
@@ -133,7 +151,7 @@ describe("recentDays", () => {
           { startedAt: new Date(2026, 10, 18, 0, 10).getTime(), activeSeconds: 300 },
           { startedAt: new Date(2026, 10, 1).getTime(), activeSeconds: 999 },
         ],
-        ranked: [
+        matches: [
           { startedAt: new Date(2026, 10, 30, 20).getTime(), outcome: "win" },
           { startedAt: new Date(2026, 10, 30, 21).getTime(), outcome: "loss" },
           { startedAt: new Date(2026, 10, 30, 22).getTime(), outcome: "win" },
@@ -156,7 +174,7 @@ describe("recentWeeks", () => {
           { startedAt: new Date(2026, 8, 20, 23).getTime(), activeSeconds: 900 }, // Sunday: week 1
           { startedAt: new Date(2026, 8, 21, 1).getTime(), activeSeconds: 600 }, // Monday: week 2
         ],
-        ranked: [{ startedAt: new Date(2026, 11, 6, 20).getTime(), outcome: "loss" }],
+        matches: [{ startedAt: new Date(2026, 11, 6, 20).getTime(), outcome: "loss" }],
       },
       since,
     );

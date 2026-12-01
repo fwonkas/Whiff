@@ -7,7 +7,8 @@ import { ChipMenu, DateRangeChip } from "../components/FilterChips.tsx";
 import chipStyles from "../components/FilterChips.module.css";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { TagList } from "../components/Tags.tsx";
-import { useFreeplay } from "../lib/api.tsx";
+import { useConfig, useFreeplay } from "../lib/api.tsx";
+import { cachedUi } from "../lib/ui-prefs.ts";
 import { rangeOf } from "../lib/date-range.ts";
 import { arenaName, dayKey, formatDay, formatMinutes, formatPercent, formatTime } from "../lib/format.ts";
 import type { PracticeFilters } from "../router.tsx";
@@ -46,7 +47,10 @@ export function PracticePage() {
   // Recomputed per render, but the same until midnight, so the query key holds.
   const daysSince = daysAgo(RECENT_DAYS - 1);
   const weeksSince = weekStart(RECENT_WEEKS - 1);
-  const q = { ...rangeOf(filters), speed: filters.speed, short: filters.short, recentSince: Math.min(daysSince, weeksSince) };
+  const config = useConfig();
+  // Ranked 1s, 2s and 3s unless Settings says every match.
+  const all = (config.data?.ui ?? cachedUi()).practiceAllMatches;
+  const q = { ...rangeOf(filters), speed: filters.speed, short: filters.short, matches: all ? ("all" as const) : undefined, recentSince: Math.min(daysSince, weeksSince) };
   const freeplay = useFreeplay(q);
   const data = freeplay.data;
   const filtered = filters.from !== undefined || filters.to !== undefined || filters.speed !== undefined;
@@ -95,9 +99,9 @@ export function PracticePage() {
         </div>
         {data && (
           <aside className={styles.side} aria-label="Practice summary">
-            <RecentDays recent={data.recent} since={daysSince} short={!!filters.short} />
-            <WeeksCard recent={data.recent} since={weeksSince} short={!!filters.short} />
-            <WarmupCard warmup={data.warmup} short={!!filters.short} />
+            <RecentDays recent={data.recent} since={daysSince} short={!!filters.short} all={all} />
+            <WeeksCard recent={data.recent} since={weeksSince} short={!!filters.short} all={all} />
+            <WarmupCard warmup={data.warmup} short={!!filters.short} all={all} />
             <TouchTrend items={data.items} />
           </aside>
         )}
@@ -241,14 +245,14 @@ export function recentDays(recent: FreeplayResponse["recent"], since: number, da
     const i = index(f.startedAt);
     if (i >= 0) out[i]!.seconds += f.activeSeconds;
   }
-  for (const m of recent.ranked) {
+  for (const m of recent.matches) {
     const i = index(m.startedAt);
     if (i >= 0) out[i]![m.outcome === "win" ? "wins" : "losses"]++;
   }
   return out;
 }
 
-function RecentDays({ recent, since, short }: { recent: FreeplayResponse["recent"]; since: number; short: boolean }) {
+function RecentDays({ recent, since, short, all }: { recent: FreeplayResponse["recent"]; since: number; short: boolean; all: boolean }) {
   const days = useMemo(() => recentDays(recent, since), [recent, since]);
   const max = Math.max(30 * 60, ...days.map((d) => d.seconds));
   const total = days.reduce((n, d) => n + d.seconds, 0);
@@ -263,7 +267,7 @@ function RecentDays({ recent, since, short }: { recent: FreeplayResponse["recent
         <span id="recent-days">Last {RECENT_DAYS} days</span>
         <HelpTip about="Last 14 days">
           Bars: freeplay each day{short ? ", short sessions included" : " in sessions of 5 minutes or more"}, whatever the dates and speed picked. Under them: that
-          day’s ranked wins (W) and losses (L), a dot when you played none.
+          day’s {all ? "match" : "ranked 1s, 2s and 3s"} wins (W) and losses (L), a dot when you played none.
         </HelpTip>
       </div>
       <div className={`num ${styles.cardValue}`}>{formatDuration(total)}</div>
@@ -272,7 +276,7 @@ function RecentDays({ recent, since, short }: { recent: FreeplayResponse["recent
         {days.map((d, i) => {
           const h = d.seconds > 0 ? Math.max(3, (d.seconds / max) * (H - 4)) : 0;
           const x = i * (W / days.length) + 2;
-          const record = d.wins + d.losses > 0 ? `, ranked ${d.wins}–${d.losses}` : "";
+          const record = d.wins + d.losses > 0 ? `, ${all ? "matches" : "ranked"} ${d.wins}–${d.losses}` : "";
           return (
             <g key={d.start}>
               {/* A full-height hit area, so the tooltip works on short bars and empty days. */}
@@ -300,12 +304,12 @@ function RecentDays({ recent, since, short }: { recent: FreeplayResponse["recent
         ])}
       </div>
       <table className="visually-hidden">
-        <caption>Freeplay and ranked results by day</caption>
+        <caption>Freeplay and {all ? "match" : "ranked"} results by day</caption>
         <thead>
           <tr>
             <th scope="col">Day</th>
             <th scope="col">Freeplay</th>
-            <th scope="col">Ranked</th>
+            <th scope="col">{all ? "Matches" : "Ranked"}</th>
           </tr>
         </thead>
         <tbody>
@@ -335,7 +339,7 @@ export function recentWeeks(recent: FreeplayResponse["recent"], since: number, w
     const i = index(f.startedAt);
     if (i >= 0) out[i]!.seconds += f.activeSeconds;
   }
-  for (const m of recent.ranked) {
+  for (const m of recent.matches) {
     const i = index(m.startedAt);
     if (i >= 0) out[i]![m.outcome === "win" ? "wins" : "losses"]++;
   }
@@ -346,7 +350,7 @@ export function recentWeeks(recent: FreeplayResponse["recent"], since: number, w
  * Each week's freeplay beside its ranked results, newest first: a table, so
  * the two measures sit side by side without sharing an axis.
  */
-function WeeksCard({ recent, since, short }: { recent: FreeplayResponse["recent"]; since: number; short: boolean }) {
+function WeeksCard({ recent, since, short, all }: { recent: FreeplayResponse["recent"]; since: number; short: boolean; all: boolean }) {
   // From the first week with anything in it, newest first.
   const weeks = useMemo(() => {
     const all = recentWeeks(recent, since);
@@ -361,8 +365,8 @@ function WeeksCard({ recent, since, short }: { recent: FreeplayResponse["recent"
       <div className={`muted ${styles.cardLabel}`}>
         <span id="by-week">By week</span>
         <HelpTip about="By week">
-          Each week (Monday to Sunday) of the last {RECENT_WEEKS}: freeplay{short ? ", short sessions included" : " in sessions of 5 minutes or more"}, and your ranked
-          win rate with wins–losses. A few matches in a week say little; look for a pattern over several weeks.
+          Each week (Monday to Sunday) of the last {RECENT_WEEKS}: freeplay{short ? ", short sessions included" : " in sessions of 5 minutes or more"}, and your win rate in {all ? "all matches" : "ranked 1s, 2s and 3s"}{" "}
+          with wins–losses. A few matches in a week say little; look for a pattern over several weeks.
         </HelpTip>
       </div>
       <table className={`${styles.table} ${styles.weeks}`}>
@@ -370,7 +374,7 @@ function WeeksCard({ recent, since, short }: { recent: FreeplayResponse["recent"
           <tr>
             <th scope="col">Week of</th>
             <th scope="col">Freeplay</th>
-            <th scope="col">Ranked</th>
+            <th scope="col">{all ? "Matches" : "Ranked"}</th>
           </tr>
         </thead>
         <tbody>
@@ -410,7 +414,7 @@ function roundedTop(x: number, base: number, w: number, h: number) {
   return `M${x},${base}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${base}Z`;
 }
 
-function WarmupCard({ warmup, short }: { warmup: FreeplayResponse["warmup"]; short: boolean }) {
+function WarmupCard({ warmup, short, all }: { warmup: FreeplayResponse["warmup"]; short: boolean; all: boolean }) {
   const minutes = Math.round(warmup.minSeconds / 60);
   const rows: [string, WarmupSide][] = [
     ["Warmed up", warmup.warm],
@@ -423,13 +427,13 @@ function WarmupCard({ warmup, short }: { warmup: FreeplayResponse["warmup"]; sho
         <span id="warmup">Warming up</span>
         <HelpTip about="Warming up">
           Play sessions (in the dates picked) that began with {short ? `at least ${minutes} minutes of freeplay` : `a freeplay session of ${minutes} minutes or more`}{" "}
-          before the first match, against those that didn’t, on their ranked wins and losses. Score is yours, per match. With few sessions on one side, a difference is likely chance; other things differ too
+          before the first match, against those that didn’t, on their wins and losses in {all ? "all matches" : "ranked 1s, 2s and 3s"}. Score is yours, per match. With few sessions on one side, a difference is likely chance; other things differ too
           (time of day, how tired you are).
         </HelpTip>
       </div>
       {warmup.warm.playSessions + warmup.cold.playSessions === 0 ? (
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          No ranked play sessions here yet.
+          {all ? "No play sessions with a decided match here yet." : "No play sessions with ranked 1s, 2s or 3s here yet."}
         </p>
       ) : (
         <table className={styles.table}>

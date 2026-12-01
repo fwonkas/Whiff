@@ -547,6 +547,16 @@ function GamePanel({ config, save }: PanelProps) {
             options={speeds.map((s) => ({ value: s, label: s === null ? "Unknown" : `${Math.round(s * 100)}%` }))}
           />
         </Row>
+        <Toggle
+          id={`${id}-practice-all`}
+          checked={config.ui.practiceAllMatches}
+          onChange={(v) => save({ ui: { practiceAllMatches: v } })}
+          label="Compare practice with all matches"
+          describedBy={`${id}-practice-all-hint`}
+        />
+        <p id={`${id}-practice-all-hint`} className={`muted ${styles.hint}`}>
+          Off: the Practice page’s cards count only ranked 1s, 2s and 3s. On: casual, tournaments, extra modes and private matches too.
+        </p>
       </Section>
 
       <Section

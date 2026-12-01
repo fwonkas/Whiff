@@ -18,7 +18,7 @@ export function speedPercent(gameSpeed: number | null): number | null {
 /** What a play session holds, in order, for the warm-up comparison. */
 export type WarmupEntry =
   | { kind: "freeplay"; activeSeconds: number }
-  /** `counted`: a ranked match, the only ones compared. */
+  /** `counted`: a match to compare (ranked 1s, 2s and 3s, unless all matches count). */
   | { kind: "match"; counted: boolean; outcome: Outcome | null; score: number | null };
 
 export interface WarmupSide {
@@ -32,8 +32,8 @@ export interface WarmupSide {
 
 /**
  * Play sessions that began with at least `WARMUP_SECONDS` of freeplay before
- * their first match, against those that didn't, on their ranked matches.
- * Only play sessions with a ranked win or loss count. Abandoned matches
+ * their first match, against those that didn't, on their counted matches.
+ * Only play sessions with a counted win or loss count. Abandoned matches
  * aren't decided, so they're left out of the record and the score.
  */
 export function warmupSplit(playSessions: WarmupEntry[][], minSeconds = WARMUP_SECONDS): { warm: WarmupSide; cold: WarmupSide } {

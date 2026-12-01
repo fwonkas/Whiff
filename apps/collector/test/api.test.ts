@@ -169,12 +169,17 @@ describe("GET /api/sessions", () => {
     const first = all.items.at(-1)!;
     expect((await api.freeplay({ until: first.startedAt + 1, short: true })).items.map((f) => f.sessionId)).toEqual([first.sessionId]);
     // Recent days only when asked for, then all freeplay and ranked results since.
-    expect(long.recent).toEqual({ freeplay: [], ranked: [] });
+    expect(long.recent).toEqual({ freeplay: [], matches: [] });
     const recent = await api.freeplay({ recentSince: 0, short: true });
     expect(recent.recent.freeplay.length).toBe(all.items.length);
     // Without short, only dedicated freeplay: none in these recordings.
     expect((await api.freeplay({ recentSince: 0 })).recent.freeplay).toEqual([]);
-    expect(recent.recent.ranked.length).toBeGreaterThan(0);
+    // Ranked 1s, 2s and 3s by default; every decided match (casual, Snow Day, private…) with matches=all.
+    const rankedIds = new Set((await api.sessions({ limit: 500 })).items.filter((s) => [10, 11, 13].includes(s.playlistId ?? -1) && (s.outcome === "win" || s.outcome === "loss")).map((s) => s.startedAt));
+    expect(recent.recent.matches.length).toBe(rankedIds.size);
+    expect(recent.recent.matches.every((m) => rankedIds.has(m.startedAt))).toBe(true);
+    const everything = await api.freeplay({ recentSince: 0, short: true, matches: "all" });
+    expect(everything.recent.matches.length).toBeGreaterThan(recent.recent.matches.length);
     expect(recent.warmup.warm.playSessions + recent.warmup.cold.playSessions).toBeGreaterThan(0);
     // Tags show on freeplay too.
     await api.patchSession(first.sessionId, { tags: ["Dribbling"] });

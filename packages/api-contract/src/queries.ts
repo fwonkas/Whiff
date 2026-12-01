@@ -55,6 +55,8 @@ export const FreeplayQuery = z.object({
   speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional(),
   /** Include short freeplay (under `shortSeconds`). */
   short: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
+  /** Which matches the cards count: ranked 1s, 2s and 3s (default) or every decided match. */
+  matches: z.enum(["ranked", "all"]).optional(),
   /** Start of the recent days and weeks (ms): freeplay and ranked matches since then, whatever the dates and speed. */
   recentSince: z.coerce.number().int().optional(),
 });
