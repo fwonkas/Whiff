@@ -77,14 +77,21 @@ export const trendsRoute = createRoute({
   ),
 });
 
+export const PracticeFilters = z.object({
+  /** Game speed as a whole percent, or "unknown". */
+  speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional().catch(undefined),
+  /** Show freeplay under a minute too. */
+  short: z.literal(true).optional().catch(undefined),
+  from: DateParam,
+  to: DateParam,
+});
+export type PracticeFilters = z.infer<typeof PracticeFilters>;
+
 export const practiceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/practice",
-  component: () => (
-    <UnfinishedPage>
-      <PracticePage />
-    </UnfinishedPage>
-  ),
+  validateSearch: (search) => PracticeFilters.parse(search),
+  component: PracticePage,
 });
 
 export const aboutRoute = createRoute({

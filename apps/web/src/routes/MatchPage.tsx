@@ -52,9 +52,15 @@ export function MatchPage() {
   return (
     <main className="page">
       <nav className={styles.pager} aria-label={s.kind === "match" ? "Matches" : "Sessions"}>
-        <Link to="/sessions" className={styles.pagerAll}>
-          All sessions
-        </Link>
+        {s.kind === "freeplay" || s.kind === "training" ? (
+          <Link to="/practice" className={styles.pagerAll}>
+            All practice
+          </Link>
+        ) : (
+          <Link to="/sessions" className={styles.pagerAll}>
+            All sessions
+          </Link>
+        )}
         <span className={styles.pagerSteps}>
           <Neighbor n={data.neighbors.previous} rel="prev" />
           <Neighbor n={data.neighbors.next} rel="next" />
@@ -82,7 +88,7 @@ export function MatchPage() {
             .join(" · ")}
         </p>
         {s.kind === "match" && <LeftEarly session={s} />}
-        {s.kind === "match" && <TagEditor sessionId={s.id} tags={s.tags} teammates={s.teammates} />}
+        <TagEditor sessionId={s.id} tags={s.tags} teammates={s.teammates} />
         <MatchNotes key={s.id} sessionId={s.id} note={s.note} />
       </div>
 

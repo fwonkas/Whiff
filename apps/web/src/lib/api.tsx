@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type OpenTarget, type PatchSessionBody, type SessionsQuery, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
+import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchSessionBody, type SessionsQuery, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
 import { cacheUi } from "./ui-prefs.ts";
 
 /**
@@ -34,6 +34,7 @@ export const keys = {
   meCandidates: () => ["rl", "config", "me-candidates"] as const,
   appUpdate: () => ["rl", "app-update"] as const,
   tags: () => ["rl", "tags"] as const,
+  freeplay: (q: Partial<FreeplayQuery>) => ["rl", "freeplay", q] as const,
 };
 
 /** Sessions, newest first, a page at a time (cursor = the oldest start time so far). */
@@ -307,6 +308,12 @@ export function usePatchSession() {
 }
 
 /** Delete a match. Everything that lists matches refreshes. */
+/** The Practice page's freeplay list and cards. */
+export function useFreeplay(q: Partial<FreeplayQuery>) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.freeplay(q), queryFn: () => api.freeplay(q), placeholderData: keepPreviousData });
+}
+
 /** Tags in use (for suggestions) and the known teammates' automatic ones. */
 export function useTags(enabled = true) {
   const api = useApi();

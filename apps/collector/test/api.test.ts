@@ -144,6 +144,42 @@ describe("GET /api/sessions", () => {
     expect((await api.sessions({ tag: "Tilted" })).items).toEqual([]);
   });
 
+  it("lists freeplay for the Practice page, newest first, short ones only when asked for", async () => {
+    const all = await api.freeplay({ short: true });
+    const long = await api.freeplay({});
+    expect(all.items.length).toBeGreaterThan(0);
+    expect(all.items.every((f) => f.kind === "freeplay")).toBe(true);
+    expect(all.items.map((f) => f.startedAt)).toEqual([...all.items.map((f) => f.startedAt)].sort((a, b) => b - a));
+    expect(long.items.every((f) => f.activeSeconds >= 60)).toBe(true);
+    expect(long.items.length + long.hiddenShort).toBe(all.items.length);
+    expect(long.totals).toEqual({
+      sessions: long.items.length,
+      activeSeconds: long.items.reduce((n, f) => n + f.activeSeconds, 0),
+      touches: long.items.reduce((n, f) => n + f.touches, 0),
+    });
+    expect(all.items.every((f) => !f.online)).toBe(true); // offline freeplay only here
+    // The speed chip's counts add up, and each speed filters to its own.
+    expect(long.speeds.reduce((n, s) => n + s.count, 0)).toBe(long.items.length);
+    for (const s of long.speeds) {
+      const r = await api.freeplay({ speed: s.percent ?? "unknown" });
+      expect(r.items.length).toBe(s.count);
+      expect(r.items.every((f) => f.speedPercent === s.percent)).toBe(true);
+    }
+    // A date range.
+    const first = long.items.at(-1)!;
+    expect((await api.freeplay({ until: first.startedAt + 1 })).items.map((f) => f.sessionId)).toEqual([first.sessionId]);
+    // Recent days only when asked for, then all freeplay and ranked results since.
+    expect(long.recent).toEqual({ freeplay: [], ranked: [] });
+    const recent = await api.freeplay({ recentSince: 0 });
+    expect(recent.recent.freeplay.length).toBe(all.items.length);
+    expect(recent.recent.ranked.length).toBeGreaterThan(0);
+    expect(recent.warmup.warm.playSessions + recent.warmup.cold.playSessions).toBeGreaterThan(0);
+    // Tags show on freeplay too.
+    await api.patchSession(first.sessionId, { tags: ["Dribbling"] });
+    expect((await api.freeplay({})).items.find((f) => f.sessionId === first.sessionId)?.tags).toEqual(["Dribbling"]);
+    await api.patchSession(first.sessionId, { tags: [] });
+  });
+
   it("rejects bad queries with 400", async () => {
     const res = await app.request("/api/sessions?teamSize=7");
     expect(res.status).toBe(400);

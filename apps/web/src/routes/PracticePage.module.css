@@ -1,0 +1,280 @@
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* List on the left, cards on the right (wide); cards first, then the list (narrow). */
+.columns {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 24px;
+}
+.main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.side {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 1200px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+  .side {
+    grid-template-columns: 1fr;
+    position: sticky;
+    top: 16px;
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The list: a table-like grid on wide screens, two-line cards on phones (same markup). */
+.list {
+  overflow: hidden;
+  container: freeplay / inline-size;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: 76px minmax(120px, 1.4fr) 64px 56px 64px 64px 56px 84px 48px minmax(80px, 1fr);
+  grid-template-areas: "time arena played speed touches perMin aerial hit goals tags";
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--rule);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+}
+a.row:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.head {
+  border-top: 0;
+  padding-block: 12px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.time { grid-area: time; white-space: nowrap; }
+.arena { grid-area: arena; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.played { grid-area: played; text-align: right; }
+.speed { grid-area: speed; text-align: right; }
+.touches { grid-area: touches; text-align: right; }
+.perMin { grid-area: perMin; text-align: right; }
+.aerial { grid-area: aerial; text-align: right; }
+.hit { grid-area: hit; text-align: right; }
+.goals { grid-area: goals; text-align: right; }
+.tags { grid-area: tags; min-width: 0; }
+.narrow { display: none; }
+
+.badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--neutral-bg);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.day {
+  margin: 0;
+  padding: 14px 20px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunk);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.day > span {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* A narrower list: drop the least needed columns. */
+@container freeplay (max-width: 900px) {
+  .row {
+    grid-template-columns: 76px minmax(120px, 1.4fr) 64px 56px 64px 64px 56px minmax(80px, 1fr);
+    grid-template-areas: "time arena played speed touches perMin aerial tags";
+  }
+  .hit,
+  .goals {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .head {
+    display: none;
+  }
+  .row {
+    /* Fixed first column, so rows line up (each row is its own grid). */
+    grid-template-columns: 92px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "time arena arena played"
+      "touches perMin aerial speed";
+    row-gap: 4px;
+    padding: 12px var(--gutter);
+  }
+  .row:has(> .tags) {
+    grid-template-areas:
+      "time arena arena played"
+      "touches perMin aerial speed"
+      "tags tags tags tags";
+  }
+  .touches,
+  .perMin,
+  .aerial,
+  .speed {
+    text-align: left;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .narrow {
+    display: inline;
+  }
+  .hit,
+  .goals {
+    display: none;
+  }
+  .day {
+    padding-inline: var(--gutter);
+  }
+}
+
+/* Cards */
+.card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cardLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.cardValue {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.bars {
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  overflow: visible;
+}
+.bar {
+  fill: var(--us);
+}
+.hitArea {
+  fill: transparent;
+}
+.hitArea:hover + .bar {
+  fill: var(--us-hover);
+}
+.baseline {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.axis {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+/* Ranked wins and losses under each bar: a row of each, labeled at the left. */
+.records {
+  display: grid;
+  grid-template-columns: 0 repeat(14, 1fr);
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.records > span:nth-child(15n + 1) {
+  text-align: right;
+  overflow: visible;
+  white-space: nowrap;
+  direction: rtl;
+}
+.w {
+  color: var(--win-fg);
+}
+.l {
+  color: var(--loss-fg);
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table td,
+.table tbody th {
+  vertical-align: top;
+}
+/* W–L under the win rate, small. */
+.sub {
+  display: block;
+  font-size: 12px;
+}
+.table th,
+.table td {
+  padding: 3px 12px 3px 0;
+  white-space: nowrap;
+  text-align: right;
+  font-weight: 400;
+}
+.table th[scope="row"] {
+  text-align: left;
+  color: var(--text-soft);
+}
+.table thead th {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.trend {
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  overflow: visible;
+}
+.dot {
+  fill: var(--us);
+  opacity: 0.35;
+}
+.dot:hover {
+  opacity: 1;
+}
+.line {
+  fill: none;
+  stroke: var(--us);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}

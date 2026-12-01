@@ -10,6 +10,7 @@ import type {
   SeriesPoint,
   Split,
   TouchOwner,
+  WarmupSide,
   TrainingSummary,
 } from "@rl/metrics";
 
@@ -245,6 +246,29 @@ export interface SplitsResponse {
 }
 
 export type PracticeItem = (FreeplaySummary | TrainingSummary) & { pack: Pack | null; arena: string | null };
+
+export type FreeplayItem = FreeplaySummary & {
+  arena: string | null;
+  /** Online Freeplay (playlist 73) rather than offline. */
+  online: boolean;
+  tags: string[];
+  /** Game speed as a whole percent in steps of 5, null when unknown. */
+  speedPercent: number | null;
+};
+
+export interface FreeplayResponse {
+  /** Newest first. */
+  items: FreeplayItem[];
+  /** Freeplay under a minute left out (when `short` isn't set). */
+  hiddenShort: number;
+  /** Speeds in the date range (whatever the speed filter), for the speed chip; null is unknown. */
+  speeds: { percent: number | null; count: number }[];
+  totals: { sessions: number; activeSeconds: number; touches: number };
+  /** Play sessions in the date range that began with freeplay (5+ minutes before the first match) or not, on ranked matches. */
+  warmup: { minSeconds: number; warm: WarmupSide; cold: WarmupSide };
+  /** Since `recentSince`, whatever the other filters: for the chart of recent days (grouped into days by the page, in its time zone). */
+  recent: { freeplay: { startedAt: number; activeSeconds: number }[]; ranked: { startedAt: number; outcome: "win" | "loss" }[] };
+}
 
 export interface PracticeResponse {
   items: PracticeItem[];

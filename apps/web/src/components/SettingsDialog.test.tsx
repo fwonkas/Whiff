@@ -209,23 +209,21 @@ describe("About", () => {
   });
 });
 
-describe("Trends and Practice, unfinished", () => {
-  it("are hidden by default: no nav links, and their addresses open Sessions", async () => {
+describe("Trends, unfinished", () => {
+  it("is hidden by default: no nav link, and its address opens Sessions; Practice is always there", async () => {
     const { router } = renderAt("/trends?teamSize=2");
     await waitFor(() => expect(router.state.location.pathname).toBe("/sessions"));
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "About"]);
-    await router.navigate({ to: "/practice" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/sessions"));
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "Practice", "About"]);
   });
 
-  it("show once Settings → Advanced turns them on", async () => {
+  it("shows once Settings → Advanced turns it on", async () => {
     const { api } = renderAt("/sessions#settings/advanced");
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
-    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Show Trends and Practice" }));
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Show Trends" }));
     expect(api.patchConfig).toHaveBeenCalledWith({ ui: { showTrendsPractice: true } });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    await waitFor(() => expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "Trends", "Practice", "About"]));
+    await waitFor(() => expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "Practice", "Trends", "About"]));
   });
 });
 

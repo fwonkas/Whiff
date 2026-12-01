@@ -940,9 +940,9 @@ function AdvancedPanel({ config, save }: PanelProps) {
           id={`${id}-pages`}
           checked={config.ui.showTrendsPractice}
           onChange={(v) => save({ ui: { showTrendsPractice: v } })}
-          label="Show Trends and Practice"
+          label="Show Trends"
         />
-        <p className={`muted ${styles.hint}`}>These pages are still being built. Off: their links are hidden and their addresses open Sessions.</p>
+        <p className={`muted ${styles.hint}`}>This page is still being built. Off: its link is hidden and its address opens Sessions.</p>
       </Section>
       <Section title="Replays">
         <Toggle

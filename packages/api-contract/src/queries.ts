@@ -46,6 +46,20 @@ export const PlaySessionsQuery = z.object({
 });
 export type PlaySessionsQuery = z.infer<typeof PlaySessionsQuery>;
 
+/** The Practice page's freeplay list and cards. */
+export const FreeplayQuery = z.object({
+  /** Date range (ms) for the list, the totals and the warm-up card. */
+  since: z.coerce.number().int().optional(),
+  until: z.coerce.number().int().optional(),
+  /** Game speed as a whole percent (85, 100); "unknown" for sessions whose speed couldn't be measured. */
+  speed: z.union([z.literal("unknown"), z.coerce.number().int().min(5).max(200)]).optional(),
+  /** Include freeplay under a minute. */
+  short: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
+  /** Start of the "recent days" chart (ms): freeplay and ranked matches since then, whatever the other filters. */
+  recentSince: z.coerce.number().int().optional(),
+});
+export type FreeplayQuery = z.infer<typeof FreeplayQuery>;
+
 export const SummaryQuery = SessionsQuery.pick({ teamSize: true, playlist: true, with: true, result: true, replay: true, starred: true, tag: true, since: true, until: true });
 export type SummaryQuery = z.infer<typeof SummaryQuery>;
 

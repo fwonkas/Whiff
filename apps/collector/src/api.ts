@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { z } from "zod";
-import { OpenTarget, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
+import { OpenTarget, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
 import type { StatsService } from "./service.ts";
 
 export interface ApiOptions {
@@ -266,6 +266,10 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     return q.success ? c.json(service.playSessions(q.data)) : invalid(c, q.error);
   });
   app.get("/api/practice", (c) => c.json(service.practice()));
+  app.get("/api/freeplay", (c) => {
+    const q = FreeplayQuery.safeParse(c.req.query());
+    return q.success ? c.json(service.freeplay(q.data)) : invalid(c, q.error);
+  });
   app.get("/api/packs", (c) => c.json(service.db.packs()));
 
   app.put("/api/packs/:code", async (c) => {

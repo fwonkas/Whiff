@@ -262,7 +262,7 @@ const TOURNAMENT = 34;
  * is a popover, so it isn't clipped by the chip row (which scrolls sideways
  * on phones), and Escape or a click outside closes it.
  */
-function ChipMenu({ label, active, name, children }: { label: ReactNode; active: boolean; name?: string; children: (close: () => void) => ReactNode }) {
+export function ChipMenu({ label, active, name, children }: { label: ReactNode; active: boolean; name?: string; children: (close: () => void) => ReactNode }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);

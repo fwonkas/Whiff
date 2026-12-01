@@ -2,6 +2,9 @@ import type {
   SessionReplay,
   DetailGoal,
   DetailTouch,
+  FreeplayItem,
+  FreeplayQuery,
+  FreeplayResponse,
   Pack,
   PlaySessionItem,
   PlaySessionsQuery,
@@ -29,12 +32,22 @@ import {
   practiceSummary,
   series,
   SERIES_METRICS,
+  SHORT_FREEPLAY_SECONDS,
+  speedPercent,
+  WARMUP_SECONDS,
+  warmupSplit,
+  type FreeplaySummary,
+  type WarmupEntry,
   standardSplits,
   type MatchMetrics,
   type PlayerReplayMetrics,
   type SeriesMetric,
 } from "@rl/metrics";
 import { nonStandardPlaylists, isNonStandard, PLAYLISTS } from "@rl/schema";
+
+/** Online Freeplay: freeplay with others in the lobby. */
+const ONLINE_FREEPLAY = 73;
+const isRanked = (playlistId: number | null) => playlistId !== null && PLAYLISTS[playlistId]?.ranked === true;
 
 /** The Tournament playlist: kept out of team-size filters, with a chip of its own. */
 const TOURNAMENT = 34;
@@ -603,6 +616,67 @@ export class StatsService {
         .map(([id, n]) => ({ id, name: PLAYLISTS[id]?.name ?? `Playlist ${id}`, count: n }))
         .sort((a, b) => b.count - a.count),
       sessionIds: g.sessionIds,
+    };
+  }
+
+  /** A freeplay session's list item, or null if it isn't one. */
+  private freeplayItem(id: string): FreeplayItem | null {
+    const hit = this.get(id);
+    if (!hit || hit.session.kind !== "freeplay") return null;
+    const sum = practiceSummary(hit.session, { defaultGameSpeed: this.options.practiceGameSpeed }) as FreeplaySummary | null;
+    if (!sum) return null;
+    return { ...sum, arena: hit.session.arena, online: hit.session.playlistId === ONLINE_FREEPLAY, tags: this.db.tagsFor(id), speedPercent: speedPercent(sum.gameSpeed) };
+  }
+
+  /** The Practice page: freeplay in the date range (filtered by speed, short ones left out unless asked for) and its cards. */
+  freeplay(q: FreeplayQuery): FreeplayResponse {
+    const inRange = (at: number) => (q.since === undefined || at >= q.since) && (q.until === undefined || at < q.until);
+    const all = this.db
+      .listSessionIds({ kinds: ["freeplay"] })
+      .map((r) => this.freeplayItem(r.id))
+      .filter((x): x is FreeplayItem => x !== null)
+      .sort((a, b) => b.startedAt - a.startedAt);
+    const dated = all.filter((f) => inRange(f.startedAt));
+    const long = (f: FreeplayItem) => q.short || f.activeSeconds >= SHORT_FREEPLAY_SECONDS;
+    const speeds = new Map<number | null, number>();
+    for (const f of dated) if (long(f)) speeds.set(f.speedPercent, (speeds.get(f.speedPercent) ?? 0) + 1);
+    const atSpeed = dated.filter((f) => q.speed === undefined || (q.speed === "unknown" ? f.speedPercent === null : f.speedPercent === q.speed));
+    const items = atSpeed.filter(long);
+
+    // Warm-up card: play sessions that started in the range.
+    const index = this.playSessionIndex();
+    const entries: WarmupEntry[][] = index.groups
+      .filter((g) => inRange(g.startedAt))
+      .map((g) =>
+        g.sessionIds.flatMap((id): WarmupEntry[] => {
+          const s = this.get(id)?.session;
+          if (!s) return [];
+          if (s.kind === "freeplay") return [{ kind: "freeplay", activeSeconds: Math.max(0, (s.endedAt - s.startedAt) / 1000 - s.pausedSeconds) }];
+          if (s.kind !== "match") return [];
+          const me = s.players.find((p) => p.isMe);
+          return [{ kind: "match", counted: isRanked(s.playlistId), outcome: s.outcome, score: me?.stats.score ?? null }];
+        }),
+      );
+
+    // Recent days: all freeplay, and ranked wins and losses.
+    const since = q.recentSince;
+    const recentFreeplay = since === undefined ? [] : all.filter((f) => f.startedAt >= since).map((f) => ({ startedAt: f.startedAt, activeSeconds: f.activeSeconds }));
+    const recentRanked =
+      since === undefined
+        ? []
+        : this.db
+            .listSessionIds({ kinds: ["match"], since })
+            .map((r) => this.get(r.id)?.session)
+            .filter((s): s is Session => !!s && isRanked(s.playlistId) && (s.outcome === "win" || s.outcome === "loss"))
+            .map((s) => ({ startedAt: s.startedAt, outcome: s.outcome as "win" | "loss" }));
+
+    return {
+      items,
+      hiddenShort: q.short ? 0 : atSpeed.length - items.length,
+      speeds: [...speeds].map(([percent, count]) => ({ percent, count })).sort((a, b) => (a.percent ?? 1e9) - (b.percent ?? 1e9)),
+      totals: { sessions: items.length, activeSeconds: items.reduce((n, f) => n + f.activeSeconds, 0), touches: items.reduce((n, f) => n + f.touches, 0) },
+      warmup: { minSeconds: WARMUP_SECONDS, ...warmupSplit(entries) },
+      recent: { freeplay: recentFreeplay, ranked: recentRanked },
     };
   }
 

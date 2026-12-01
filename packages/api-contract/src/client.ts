@@ -1,7 +1,8 @@
-import type { PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
+import type { FreeplayQuery, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
 import type { ReplayActionResponse, ReplaysResponse, BallchasingFetchResponse, LaunchGameResponse, ReplayGotoResponse, ReplayAnalysisResponse, ReviewResponse, SettingsResponse } from "./responses.ts";
 import type {
+  FreeplayResponse,
   HealthResponse,
   Pack,
   PlaySessionsResponse,
@@ -66,6 +67,8 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     splits: () => get<SplitsResponse>("/api/splits"),
     playSessions: (q: Partial<PlaySessionsQuery> = {}) => get<PlaySessionsResponse>("/api/play-sessions", q),
     practice: () => get<PracticeResponse>("/api/practice"),
+    /** The Practice page: freeplay sessions and their cards. */
+    freeplay: (q: Partial<FreeplayQuery> = {}) => get<FreeplayResponse>("/api/freeplay", q),
     packs: () => get<Pack[]>("/api/packs"),
     /** Tags in use, for suggestions. */
     tags: () => get<TagsResponse>("/api/tags"),
