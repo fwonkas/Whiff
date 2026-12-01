@@ -508,6 +508,9 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     server.once("error", reject);
   });
   const port = (server.address() as AddressInfo).port;
+  // Have the sessions ready before the dashboard asks (see warm()).
+  const warmStarted = performance.now();
+  void service.warm().then((n) => log(`loaded ${n} sessions in ${((performance.now() - warmStarted) / 1000).toFixed(1)}s`));
 
   const live = new WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {

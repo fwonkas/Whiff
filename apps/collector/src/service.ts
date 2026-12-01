@@ -180,6 +180,21 @@ export class StatsService {
     return this.get(id)?.session ?? null;
   }
 
+  /**
+   * Load every session into the cache a few at a time, yielding between
+   * batches, so the first page load finds them ready instead of loading them
+   * all at once (the desktop app's server shares its process with the tray
+   * and windows, which can't respond meanwhile). Newest first.
+   */
+  async warm(batch = 20): Promise<number> {
+    const ids = this.db.listSessionIds({}).map((r) => r.id);
+    for (let i = 0; i < ids.length; i += batch) {
+      for (const id of ids.slice(i, i + batch)) this.get(id);
+      await new Promise((r) => setImmediate(r));
+    }
+    return ids.length;
+  }
+
   private get(id: string) {
     let hit = this.cache.get(id);
     if (!hit) {

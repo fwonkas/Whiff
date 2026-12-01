@@ -104,6 +104,15 @@ describe("StatsDb", () => {
     db.close();
   });
 
+  it("finds each table's rows for a session by index, not by scanning (2026-12-01: an 11 s first load)", () => {
+    const db = new StatsDb(":memory:");
+    for (const t of ["session_players", "goals", "touches", "crossbar_hits", "stat_events", "training_attempts", "car_summaries", "boost_pickups", "replay_frames"]) {
+      const plan = (db.db.prepare(`EXPLAIN QUERY PLAN SELECT * FROM ${t} WHERE session_id = ?`).all("x") as { detail: string }[]).map((r) => r.detail).join();
+      expect(plan, t).toMatch(/USING (COVERING )?INDEX/);
+    }
+    db.close();
+  });
+
   it("finds a match by its GUID, in any case (the star shortcut)", async () => {
     const db = new StatsDb(":memory:");
     const m = (await ingestRecording(fixture("ranked-1s-win"), config)).sessions.find((s) => s.kind === "match")!;

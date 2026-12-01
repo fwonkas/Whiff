@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import type { PlayerReplayMetrics, ReplayAnalysis } from "@rl/metrics";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { GameConnection, ReplayPlayback, Session, SessionKind, SessionPlayer } from "@rl/domain";
 import { atFullSpeed, matchFromReplay, replayMatchId } from "./replays.ts";
 import { isCasual, PLAYLISTS, playlistsOfSize } from "@rl/schema";
@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS crossbar_hits (
   ball_speed REAL, impact_force REAL,
   last_touch_key TEXT
 );
+CREATE INDEX IF NOT EXISTS crossbar_hits_session ON crossbar_hits(session_id);
 
 CREATE TABLE IF NOT EXISTS stat_events (
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS stat_events (
   main_key TEXT,
   secondary_key TEXT
 );
+CREATE INDEX IF NOT EXISTS stat_events_session ON stat_events(session_id);
 
 CREATE TABLE IF NOT EXISTS training_attempts (
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -144,6 +146,7 @@ CREATE TABLE IF NOT EXISTS boost_pickups (
   boost_type TEXT NOT NULL,
   x REAL, y REAL, z REAL
 );
+CREATE INDEX IF NOT EXISTS boost_pickups_session ON boost_pickups(session_id);
 
 CREATE TABLE IF NOT EXISTS replay_frames (
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -218,6 +221,13 @@ const b = (x: boolean) => (x ? 1 : 0);
 
 export class StatsDb {
   readonly db: DatabaseSync;
+  private readonly statements = new Map<string, StatementSync>();
+  /** A prepared statement, prepared once: for queries run per session (loading every session runs thousands). */
+  private stmt(sql: string): StatementSync {
+    let s = this.statements.get(sql);
+    if (!s) this.statements.set(sql, (s = this.db.prepare(sql)));
+    return s;
+  }
   /** The recordCasual setting (off by default, like the sessionizer's): see setRecordCasual. */
   private recordCasual = false;
 
@@ -468,8 +478,8 @@ export class StatsDb {
    * speed, else the newest (a faster one misses a few touches; see FULL_SPEED_MAX).
    */
   private bestReplayId(guid: string): string | null {
-    const rows = this.db
-      .prepare("SELECT id, playback FROM sessions WHERE kind = 'replay' AND match_guid = ? ORDER BY started_at DESC")
+    const rows = this
+      .stmt("SELECT id, playback FROM sessions WHERE kind = 'replay' AND match_guid = ? ORDER BY started_at DESC")
       .all(guid) as { id: string; playback: string | null }[];
     const complete = rows.flatMap((r) => {
       const p = r.playback ? (JSON.parse(r.playback) as ReplayPlayback) : null;
@@ -885,7 +895,7 @@ export class StatsDb {
 
   /** The stored row for a session, including fields I edit (pack code, note). */
   sessionRow(id: string): SessionRow | null {
-    return (this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow | undefined) ?? null;
+    return (this.stmt("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow | undefined) ?? null;
   }
 
   /** Rebuild a whole Session from its tables. */
@@ -893,7 +903,7 @@ export class StatsDb {
     const r = this.sessionRow(id);
     if (!r) return null;
     const all = (table: string, order = "") =>
-      this.db.prepare(`SELECT * FROM ${table} WHERE session_id = ?${order}`).all(id) as Record<string, any>[];
+      this.stmt(`SELECT * FROM ${table} WHERE session_id = ?${order}`).all(id) as Record<string, any>[];
     const vec = (x: Record<string, any>) => ({ x: x.x, y: x.y, z: x.z });
     const players: SessionPlayer[] = all("session_players").map((p) => ({
       key: p.player_key,
@@ -1021,7 +1031,7 @@ export class StatsDb {
 
   /** My tags on a session, sorted case-insensitively. */
   tagsFor(id: string): string[] {
-    return (this.db.prepare("SELECT tag FROM session_tags WHERE session_id = ? ORDER BY tag COLLATE NOCASE").all(id) as { tag: string }[]).map((r) => r.tag);
+    return (this.stmt("SELECT tag FROM session_tags WHERE session_id = ? ORDER BY tag COLLATE NOCASE").all(id) as { tag: string }[]).map((r) => r.tag);
   }
 
   /** Every session's tags, for listing many at once. */

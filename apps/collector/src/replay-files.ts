@@ -47,6 +47,15 @@ export function replayFolderSignature(dirs: readonly string[]): string {
   return names.sort().join("\n");
 }
 
+type HeaderFields = Pick<SavedReplay, "matchGuid" | "matchEndedAt" | "seconds" | "matchType" | "numFrames">;
+/**
+ * Each replay's header fields by path, kept while its size and time stay the
+ * same: listing the replays is asked for often (replay status, the queue,
+ * analysis), and parsing every header each time took a large share of the
+ * dashboard's first load (390 replays, 2026-12-01).
+ */
+const headerCache = new Map<string, { mtimeMs: number; size: number; fields: HeaderFields }>();
+
 export function listSavedReplays(dirs: readonly string[]): SavedReplay[] {
   const out: SavedReplay[] = [];
   for (const dir of dirs) {
@@ -61,27 +70,26 @@ export function listSavedReplays(dirs: readonly string[]): SavedReplay[] {
       if (!m) continue;
       const path = join(dir, name);
       let mtimeMs: number;
+      let size: number;
       try {
-        mtimeMs = statSync(path).mtimeMs;
+        ({ mtimeMs, size } = statSync(path));
       } catch {
         continue; // gone
       }
-      let matchGuid: string | null = null;
-      let matchEndedAt: number | null = null;
-      let seconds: number | null = null;
-      let matchType: string | null = null;
-      let numFrames: number | null = null;
-      try {
-        const h = replaySummary(readReplayHeader(path));
-        matchGuid = h.matchGuid;
-        matchEndedAt = h.endedAt;
-        seconds = h.seconds;
-        matchType = h.matchType;
-        numFrames = h.numFrames;
-      } catch {
-        // An unreadable header: fall back to the file time.
+      const cached = headerCache.get(path);
+      let fields: HeaderFields;
+      if (cached && cached.mtimeMs === mtimeMs && cached.size === size) fields = cached.fields;
+      else {
+        fields = { matchGuid: null, matchEndedAt: null, seconds: null, matchType: null, numFrames: null };
+        try {
+          const h = replaySummary(readReplayHeader(path));
+          fields = { matchGuid: h.matchGuid, matchEndedAt: h.endedAt, seconds: h.seconds, matchType: h.matchType, numFrames: h.numFrames };
+          headerCache.set(path, { mtimeMs, size, fields });
+        } catch {
+          // An unreadable header (maybe still being written): fall back to the file time, and try again next time.
+        }
       }
-      out.push({ replayId: m[1]!.toUpperCase(), path, mtimeMs, matchGuid, matchEndedAt, seconds, matchType, numFrames });
+      out.push({ replayId: m[1]!.toUpperCase(), path, mtimeMs, ...fields });
     }
   }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);

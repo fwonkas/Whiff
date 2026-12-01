@@ -278,6 +278,31 @@ describe("choosing replays to backfill", () => {
     expect(replayFolderSignature(replayDirsIn(docs))).not.toBe(before);
   });
 
+  it("reads each replay's header once, and again when the file changes or couldn't be read", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { minimalHeader } = await import("./replay-header-writer.ts");
+    const header = await import("../src/replay-header.ts");
+    const dir = mkdtempSync(join(tmpdir(), "rl-replays-"));
+    const id = "B".repeat(32);
+    const path = join(dir, `${id}.replay`);
+    const reads = vi.spyOn(header, "readReplayHeader");
+    // Not written yet: unreadable, so no match, and not remembered.
+    writeFileSync(path, "");
+    expect(listSavedReplays([dir])[0]?.matchGuid).toBeNull();
+    writeFileSync(path, minimalHeader({ replayId: id, matchGuid: "GUID1", date: "2026-11-30 20-00-00", goals: [] }));
+    expect(listSavedReplays([dir])[0]?.matchGuid).toBe("GUID1");
+    const before = reads.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    expect(listSavedReplays([dir])[0]?.matchGuid).toBe("GUID1");
+    expect(reads.mock.calls.length).toBe(before);
+    // Rewritten (another size): read again.
+    writeFileSync(path, minimalHeader({ replayId: id, matchGuid: "GUID22", date: "2026-11-30 20-00-00", goals: [] }));
+    expect(listSavedReplays([dir])[0]?.matchGuid).toBe("GUID22");
+    reads.mockRestore();
+  });
+
   it("skips replays played through, and puts matches never recorded live first", () => {
     const min = 60_000;
     const r = (replayId: string, mtimeMs: number, matchGuid: string | null = null) => ({ replayId, path: "", mtimeMs, matchGuid, matchEndedAt: null, seconds: 300, matchType: "Online", numFrames: null });
