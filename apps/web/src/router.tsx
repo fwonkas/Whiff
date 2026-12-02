@@ -71,8 +71,9 @@ export const TrendsFilters = z.object({
   with: z.enum(["solo", "party"]).optional().catch(undefined),
   /** Every standard match, not only ranked. */
   all: z.literal(true).optional().catch(undefined),
-  /** The stat over time. */
+  /** The stat over time, and its running average's span in matches. */
   stat: z.string().max(40).optional().catch(undefined),
+  window: z.coerce.number().int().min(1).max(50).optional().catch(undefined),
   from: DateParam,
   to: DateParam,
 });

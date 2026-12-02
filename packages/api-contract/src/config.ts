@@ -119,6 +119,9 @@ export const UiSettings = z.object({
     .min(1)
     .catch([2])
     .default([2]),
+  /** Trends' Over time: the stat it opens with, and how many matches its running average spans. */
+  trendsStat: z.string().max(40).catch("score").default("score"),
+  trendsWindow: z.number().int().min(1).max(50).catch(10).default(10),
   /** Practice page: count every decided match, not only ranked 1s, 2s and 3s. */
   practiceAllMatches: z.boolean().default(false),
   /** Desktop app: the tray icon, in color or one color to suit a light or dark taskbar. */

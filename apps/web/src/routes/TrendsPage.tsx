@@ -4,7 +4,7 @@ import type { TrendsResponse } from "@rl/api-contract";
 import { DateRangeChip } from "../components/FilterChips.tsx";
 import chipStyles from "../components/FilterChips.module.css";
 import { HelpTip } from "../components/HelpTip.tsx";
-import { useConfig, useTrends } from "../lib/api.tsx";
+import { useConfig, usePatchConfig, useTrends } from "../lib/api.tsx";
 import { rangeOf } from "../lib/date-range.ts";
 import { formatDay, formatPercent, formatTime } from "../lib/format.ts";
 import { cachedUi } from "../lib/ui-prefs.ts";
@@ -56,13 +56,20 @@ export function TrendsPage() {
     modes: [...modes].sort().join(","),
     with: filters.with,
     all: filters.all,
-    stat: filters.stat as StatKey | undefined,
+    stat: (filters.stat ?? ui.trendsStat) as StatKey,
+    window: filters.window ?? ui.trendsWindow,
     tz,
     ...rangeOf(filters),
   };
   const trends = useTrends(q);
   const data = trends.data;
   const set = (patch: Partial<TrendsFilters>) => void navigate({ search: (prev: TrendsFilters) => ({ ...prev, ...patch }) });
+  // Changes to Over time's stat or average here (not on load), for its "Open Trends with these".
+  const [changes, setChanges] = useState(0);
+  const pickStat = (stat: string) => {
+    set({ stat });
+    setChanges((n) => n + 1);
+  };
   const toggleMode = (n: number) => {
     const next = modes.includes(n) ? modes.filter((m) => m !== n) : [...modes, n];
     if (next.length) set({ modes: next.sort().join(",") });
@@ -140,8 +147,18 @@ export function TrendsPage() {
         </p>
       ) : (
         <div className={styles.sections}>
-          <WinsVsLosses data={data!} onPick={(stat) => set({ stat })} />
-          <OverTime data={data!} onPick={(stat) => set({ stat })} />
+          <WinsVsLosses data={data!} onPick={pickStat} />
+          <OverTime
+            data={data!}
+            stat={q.stat}
+            window={q.window}
+            changes={changes}
+            onPick={pickStat}
+            onWindow={(window) => {
+              set({ window });
+              setChanges((n) => n + 1);
+            }}
+          />
           <Splits data={data!} />
         </div>
       )}
@@ -243,39 +260,97 @@ function CompareTable({ rows, data, onPick, label }: { rows: Row[]; data: Trends
   );
 }
 
-function OverTime({ data, onPick }: { data: TrendsResponse; onPick: (stat: string) => void }) {
-  const stat = data.series.stat;
-  const info = data.stats[stat];
+/** Spans the running average can take, in matches. */
+export const WINDOWS = [5, 10, 20, 30, 50];
+
+function OverTime({
+  data,
+  stat: wanted,
+  window,
+  changes,
+  onPick,
+  onWindow,
+}: {
+  data: TrendsResponse;
+  stat: StatKey;
+  window: number;
+  changes: number;
+  onPick: (stat: string) => void;
+  onWindow: (window: number) => void;
+}) {
+  // The stat asked for (the menu follows it at once), unless the server didn't know it.
+  const stat = wanted in data.stats ? wanted : data.series.stat;
+  // The chart shows what it has: the last stat until the new one arrives.
+  const shown = data.series.stat;
+  const info = data.stats[shown];
   const points = data.series.points;
   const keys = Object.keys(data.stats) as StatKey[];
+  const config = useConfig();
+  const save = usePatchConfig();
+  // "Open Trends with these": off until the stat or the average changes here, then unticked again with every change.
+  const changed = changes > 0;
+  const [before, setBefore] = useState<{ trendsStat: string; trendsWindow: number } | null>(null);
+  useEffect(() => setBefore(null), [changes]);
+  const remember = (on: boolean) => {
+    const ui = config.data?.ui;
+    if (!ui) return;
+    if (on) {
+      setBefore({ trendsStat: ui.trendsStat, trendsWindow: ui.trendsWindow });
+      save.mutate({ ui: { trendsStat: stat, trendsWindow: window } });
+    } else if (before) {
+      save.mutate({ ui: before });
+      setBefore(null);
+    }
+  };
   return (
     <section className={`card ${styles.card}`} aria-labelledby="over-time-title" id="over-time">
       <div className={styles.cardHead}>
         <h2 id="over-time-title" className={styles.cardTitle}>
-          <label htmlFor="trend-stat">Over time</label>
+          Over time
         </h2>
-        <select id="trend-stat" className={styles.select} value={stat} onChange={(e) => onPick(e.target.value)}>
-          {(["game", "replay"] as const).map((source) => (
-            <optgroup key={source} label={source === "game" ? "From the game" : "From replays"}>
-              {keys
-                .filter((k) => data.stats[k].source === source)
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {data.stats[k].label}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
         <HelpTip about="Over time">
-          Each match oldest to newest: a filled dot for a win, a hollow one for a loss. The line is the average of the last 10; the dashed line, the average
-          over all of them.
+          Each match oldest to newest: a filled dot for a win, a hollow one for a loss. The line is the average of the last {window} matches (a longer
+          span smooths out more of the match-to-match swings); the dashed line, the average over all of them.
         </HelpTip>
+      </div>
+      <div className={styles.controls}>
+        <label className={styles.control}>
+          <span className="visually-hidden">Stat</span>
+          <select className={styles.select} value={stat} onChange={(e) => onPick(e.target.value)}>
+            {(["game", "replay"] as const).map((source) => (
+              <optgroup key={source} label={source === "game" ? "From the game" : "From replays"}>
+                {keys
+                  .filter((k) => data.stats[k].source === source)
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {data.stats[k].label}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label className={styles.control}>
+          <span className="muted">Average of the last</span>
+          <select className={styles.select} value={window} onChange={(e) => onWindow(Number(e.target.value))}>
+            {[...new Set([...WINDOWS, window])]
+              .sort((a, b) => a - b)
+              .map((n) => (
+                <option key={n} value={n}>
+                  {n} matches
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className={styles.remember} data-disabled={!changed || undefined}>
+          <input type="checkbox" checked={before !== null} disabled={!changed || !config.data} onChange={(e) => remember(e.target.checked)} />
+          Open Trends with these
+        </label>
       </div>
       {points.length < 3 ? (
         <p className="muted">Not enough matches with {info.label.toLowerCase()} here.</p>
       ) : (
-        <SeriesChart points={points} info={info} stat={stat} />
+        <SeriesChart points={points} info={info} stat={shown} window={window} />
       )}
     </section>
   );
@@ -296,7 +371,7 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-function SeriesChart({ points, info, stat }: { points: TrendsResponse["series"]["points"]; info: StatInfo; stat: string }) {
+function SeriesChart({ points, info, stat, window }: { points: TrendsResponse["series"]["points"]; info: StatInfo; stat: string; window: number }) {
   // Drawn at its real width, so the labels keep their size on a phone.
   const [box, measured] = useWidth<HTMLDivElement>();
   const W = measured || 720;
@@ -345,7 +420,7 @@ function SeriesChart({ points, info, stat }: { points: TrendsResponse["series"][
             <g key={t}>
               <line x1={left} x2={W - 8} y1={y(t)} y2={y(t)} className={styles.grid} />
               <text x={left - 6} y={y(t) + 4} textAnchor="end" className={styles.axis}>
-                {formatStat(t, info, stat)}
+                {Number.isInteger(t) ? `${t}${info.unit === "%" ? "%" : ""}` : formatStat(t, info, stat)}
               </text>
             </g>
           ))}
@@ -380,7 +455,7 @@ function SeriesChart({ points, info, stat }: { points: TrendsResponse["series"][
           <svg width="18" height="10" viewBox="0 0 18 10">
             <path d="M1,5H17" className={styles.line} />
           </svg>{" "}
-          last 10
+          last {window}
         </span>
         <span>
           <svg width="18" height="10" viewBox="0 0 18 10">

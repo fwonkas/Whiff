@@ -39,7 +39,16 @@ const response = {
 } as unknown as TrendsResponse;
 
 function renderAt(url: string, ui = DEFAULT_UI) {
-  const api = { trends: vi.fn(async () => response), config: vi.fn(async () => ({ ui })) } as unknown as ApiClient;
+  // Saving answers with the settings as saved, like the server.
+  let saved = ui;
+  const api = {
+    trends: vi.fn(async () => response),
+    config: vi.fn(async () => ({ ui: saved })),
+    patchConfig: vi.fn(async (p: { ui?: Partial<typeof ui> }) => {
+      saved = { ...saved, ...p.ui };
+      return { ok: true, restartNeeded: false, config: { ui: saved } };
+    }),
+  } as unknown as ApiClient;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = makeRouter(queryClient, createMemoryHistory({ initialEntries: [url] }));
   render(
@@ -99,6 +108,31 @@ describe("Trends screen", () => {
     Element.prototype.scrollIntoView = vi.fn();
     await userEvent.click(within(card).getByRole("button", { name: "Whiffs" }));
     expect(router.state.location.search).toMatchObject({ stat: "whiffs" });
+  });
+
+  it("opens Over time with the stat and average Settings keep, and can keep new ones", async () => {
+    const { api, router } = renderAt("/trends", { ...DEFAULT_UI, trendsStat: "lastBack", trendsWindow: 20 });
+    await waitFor(() => expect(vi.mocked(api.trends).mock.lastCall![0]).toMatchObject({ stat: "lastBack", window: 20 }));
+    const card = screen.getByRole("region", { name: "Over time" });
+    const keep = within(card).getByRole("checkbox", { name: "Open Trends with these" });
+    // Nothing to keep until something changes here.
+    expect(keep).toBeDisabled();
+    await userEvent.selectOptions(within(card).getByRole("combobox", { name: "Stat" }), "Whiffs");
+    expect(router.state.location.search).toEqual({ stat: "whiffs" });
+    expect(keep).toBeEnabled();
+    expect(keep).not.toBeChecked();
+    await userEvent.click(keep);
+    expect(api.patchConfig).toHaveBeenLastCalledWith({ ui: { trendsStat: "whiffs", trendsWindow: 20 } });
+    expect(keep).toBeChecked();
+    // Another change unticks it; unticking after ticking puts the old default back.
+    await userEvent.selectOptions(within(card).getByRole("combobox", { name: "Average of the last" }), "50 matches");
+    expect(router.state.location.search).toEqual({ stat: "whiffs", window: 50 });
+    expect(keep).not.toBeChecked();
+    await userEvent.click(keep);
+    expect(api.patchConfig).toHaveBeenLastCalledWith({ ui: { trendsStat: "whiffs", trendsWindow: 50 } });
+    await userEvent.click(keep);
+    expect(api.patchConfig).toHaveBeenLastCalledWith({ ui: { trendsStat: "whiffs", trendsWindow: 20 } });
+    expect(keep).not.toBeChecked();
   });
 
   it("charts the stat over time, and dims small splits", async () => {

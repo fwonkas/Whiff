@@ -81,7 +81,7 @@ export const TrendsQuery = z.object({
   /** Every standard match (casual, tournaments, private too), not only ranked. */
   all: z.preprocess((v) => v === true || v === "true", z.boolean()).optional(),
   /** The stat over time. */
-  stat: z.enum(TREND_STAT_KEYS as [TrendStatKey, ...TrendStatKey[]]).default("score"),
+  stat: z.enum(TREND_STAT_KEYS as [TrendStatKey, ...TrendStatKey[]]).catch("score").default("score"),
   window: z.coerce.number().int().min(1).max(50).default(10),
   /** The page's time zone (IANA), for time of day and weekday. */
   tz: z.string().max(64).optional(),
