@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchSessionBody, type SessionsQuery, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
+import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchSessionBody, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
 import { cacheUi } from "./ui-prefs.ts";
 
 /**
@@ -297,12 +297,32 @@ export function usePatchSession() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: PatchSessionBody }) => api.patchSession(id, body),
+    // Show a star, tags or a note at once in the lists and the match's page: otherwise a toggle shows the
+    // change, flips back when the save answers, and forward again once the lists refetch (2026-12-01).
+    onMutate: async ({ id, body }) => {
+      const shown: Partial<Record<"starred" | "tags" | "note", unknown>> = {};
+      for (const k of ["starred", "tags", "note"] as const) if (body[k] !== undefined) shown[k] = body[k];
+      if (Object.keys(shown).length === 0) return { before: [] as [QueryKey, unknown][] };
+      const lists = { queryKey: ["rl", "sessions"] as const };
+      const detail = { queryKey: keys.session(id) };
+      await Promise.all([queryClient.cancelQueries(lists), queryClient.cancelQueries(detail)]);
+      const before = [...queryClient.getQueriesData(lists), ...queryClient.getQueriesData(detail)];
+      queryClient.setQueriesData<InfiniteData<SessionsResponse>>(lists, (data) =>
+        data?.pages
+          ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((s) => (s.id === id ? { ...s, ...(shown as Partial<typeof s>) } : s)) })) }
+          : data,
+      );
+      queryClient.setQueryData<SessionDetailResponse>(keys.session(id), (data) => (data ? { ...data, session: { ...data.session, ...(shown as Partial<typeof data.session>) } } : data));
+      return { before };
+    },
+    onError: (_e, _v, ctx) => {
+      for (const [key, data] of ctx?.before ?? []) queryClient.setQueryData(key, data);
+    },
     // The outcome feeds the list, the cards and the neighbors' labels, not just this page.
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.all, predicate: (q) => q.queryKey[1] !== "config" }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: keys.all, predicate: (q) => q.queryKey[1] !== "config" }),
   });
 }
 
-/** Delete a match. Everything that lists matches refreshes. */
 /** The Practice page's freeplay list and cards. */
 export function useFreeplay(q: Partial<FreeplayQuery>) {
   const api = useApi();
@@ -315,6 +335,7 @@ export function useTags(enabled = true) {
   return useQuery({ queryKey: keys.tags(), queryFn: () => api.tags(), enabled, staleTime: 30_000 });
 }
 
+/** Delete a match. Everything that lists matches refreshes. */
 export function useDeleteSession() {
   const api = useApi();
   const queryClient = useQueryClient();

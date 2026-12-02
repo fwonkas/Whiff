@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_UI, type ApiClient, type SessionColumn, type SessionListItem, type SummaryResponse, type UiSettings } from "@rl/api-contract";
@@ -369,6 +369,22 @@ describe("stars", () => {
     Object.assign(api, { patchSession });
     await userEvent.click(stars[0]!);
     expect(patchSession).toHaveBeenCalledWith(items[0]!.id, { starred: true });
+  });
+
+  it("a star stays on from the click through the save and the list's refetch (2026-12-01: it flickered off)", async () => {
+    const { api } = renderAt("/sessions");
+    const star = (await screen.findAllByRole("button", { name: /^Star the .* match$/ }))[0]!;
+    let saved!: () => void;
+    Object.assign(api, { patchSession: vi.fn(() => new Promise((r) => (saved = () => r({ ...items[0]!, starred: true })))) });
+    // The refetch after the save stays out, so only the cache can keep the star on.
+    vi.mocked(api.sessions).mockImplementation(() => new Promise(() => {}));
+    await userEvent.click(star);
+    expect(star).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      saved();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.getAllByRole("button", { name: /^Star the .* match$/ })[0]).toHaveAttribute("aria-pressed", "true");
   });
 
   it("the Starred chip lists starred matches only, and turns off when none are", async () => {
