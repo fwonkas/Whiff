@@ -8,6 +8,7 @@ import { PracticePage } from "./routes/PracticePage.tsx";
 import { AboutPage } from "./routes/AboutPage.tsx";
 import { SessionsPage } from "./routes/SessionsPage.tsx";
 import { TrendsPage } from "./routes/TrendsPage.tsx";
+import { PlayerPage, TeammatesPage } from "./routes/TeammatesPage.tsx";
 
 /**
  * Routes, defined in code. Filters live in the URL as typed search params:
@@ -103,6 +104,29 @@ export const practiceRoute = createRoute({
   component: PracticePage,
 });
 
+export const TeammatesFilters = z.object({
+  /** Everyone who has been on my team, not just known teammates and those played with twice or more. */
+  all: z.literal(true).optional().catch(undefined),
+  /** Players with this tag of mine. */
+  tag: z.string().trim().min(1).max(40).optional().catch(undefined),
+  /** Names containing this. */
+  q: z.string().max(64).optional().catch(undefined),
+});
+export type TeammatesFilters = z.infer<typeof TeammatesFilters>;
+
+export const teammatesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/teammates",
+  validateSearch: (search) => TeammatesFilters.parse(search),
+  component: TeammatesPage,
+});
+
+export const playerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/players/$id",
+  component: PlayerPage,
+});
+
 export const aboutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/about",
@@ -129,7 +153,7 @@ export const replaysRoute = createRoute({
   },
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute, trendsRoute, practiceRoute, aboutRoute, replaysRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute, trendsRoute, practiceRoute, teammatesRoute, playerRoute, aboutRoute, replaysRoute]);
 
 /** `history` is for tests (a memory history); the app uses the browser's. */
 export function makeRouter(queryClient: QueryClient, history?: RouterHistory) {

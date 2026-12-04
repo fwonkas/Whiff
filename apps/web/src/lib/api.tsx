@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
-import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchSessionBody, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
+import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchPlayerBody, type PatchSessionBody, type PlayerResponse, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
 import { cacheUi } from "./ui-prefs.ts";
 
 /**
@@ -29,10 +29,11 @@ export const keys = {
   settings: () => ["rl", "settings"] as const,
   config: () => ["rl", "config"] as const,
   replays: () => ["rl", "replays"] as const,
-  teammateSuggestions: () => ["rl", "config", "teammates"] as const,
   meCandidates: () => ["rl", "config", "me-candidates"] as const,
   appUpdate: () => ["rl", "app-update"] as const,
   tags: () => ["rl", "tags"] as const,
+  players: () => ["rl", "players"] as const,
+  player: (id: string) => ["rl", "player", id] as const,
   freeplay: (q: Partial<FreeplayQuery>) => ["rl", "freeplay", q] as const,
 };
 
@@ -213,11 +214,6 @@ export function usePatchConfig() {
   });
 }
 
-export function useTeammateSuggestions(enabled: boolean) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.teammateSuggestions(), queryFn: () => api.teammateSuggestions(), enabled });
-}
-
 /** The others in the session my player was recognized in (for "Not you?"). */
 export function useMeCandidates(enabled: boolean) {
   const api = useApi();
@@ -327,6 +323,43 @@ export function usePatchSession() {
 export function useFreeplay(q: Partial<FreeplayQuery>) {
   const api = useApi();
   return useQuery({ queryKey: keys.freeplay(q), queryFn: () => api.freeplay(q), placeholderData: keepPreviousData });
+}
+
+/** Everyone who has been on my team. */
+export function usePlayers() {
+  const api = useApi();
+  return useQuery({ queryKey: keys.players(), queryFn: () => api.players() });
+}
+
+export function usePlayer(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.player(id), queryFn: () => api.player(id) });
+}
+
+/** My note and tags on a player: shown at once, put back if the save fails. */
+export function usePatchPlayer() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: PatchPlayerBody }) => api.patchPlayer(id, body),
+    onMutate: async ({ id, body }) => {
+      await queryClient.cancelQueries({ queryKey: keys.player(id) });
+      const before = queryClient.getQueryData<PlayerResponse>(keys.player(id));
+      if (before)
+        queryClient.setQueryData<PlayerResponse>(keys.player(id), {
+          ...before,
+          player: { ...before.player, ...(body.tags !== undefined ? { tags: body.tags } : {}), ...(body.note !== undefined ? { note: body.note, hasNote: !!body.note } : {}) },
+        });
+      return { before };
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx?.before) queryClient.setQueryData(keys.player(id), ctx.before);
+    },
+    onSettled: (_r, _e, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: keys.player(id) });
+      void queryClient.invalidateQueries({ queryKey: keys.players() });
+    },
+  });
 }
 
 /** Tags in use (for suggestions) and the known teammates' automatic ones. */

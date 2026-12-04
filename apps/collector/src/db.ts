@@ -54,6 +54,17 @@ CREATE TABLE IF NOT EXISTS session_tags (
   PRIMARY KEY (session_id, tag)
 );
 
+-- My notes (Markdown) and tags on players, by PrimaryId: kept whatever their name.
+CREATE TABLE IF NOT EXISTS player_notes (
+  primary_id TEXT PRIMARY KEY,
+  note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS player_tags (
+  primary_id TEXT NOT NULL,
+  tag TEXT NOT NULL COLLATE NOCASE,
+  PRIMARY KEY (primary_id, tag)
+);
+
 CREATE TABLE IF NOT EXISTS session_players (
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   player_key TEXT NOT NULL,
@@ -1076,6 +1087,92 @@ export class StatsDb {
         `SELECT t.tag AS tag, COUNT(*) AS count FROM session_tags t JOIN sessions s ON s.id = t.session_id
          GROUP BY t.tag COLLATE NOCASE ORDER BY count DESC, t.tag COLLATE NOCASE`,
       )
+      .all() as { tag: string; count: number }[];
+  }
+
+  /** Everyone who has played on my team in a match: games together, results, names, last time. Bots and me left out. */
+  teammates(): { primaryId: string; name: string; matches: number; wins: number; losses: number; firstPlayedAt: number; lastPlayedAt: number; known: boolean }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT sp.primary_id AS primaryId, COUNT(DISTINCT s.id) AS matches,
+           SUM(s.outcome = 'win') AS wins, SUM(s.outcome = 'loss') AS losses,
+           MIN(s.started_at) AS firstPlayedAt, MAX(s.started_at) AS lastPlayedAt, MAX(sp.is_known_teammate) AS known,
+           (SELECT sp2.name FROM session_players sp2 JOIN sessions s2 ON s2.id = sp2.session_id
+            WHERE sp2.primary_id = sp.primary_id ORDER BY s2.started_at DESC LIMIT 1) AS name
+         FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+         WHERE s.kind = 'match' AND sp.is_me = 0 AND sp.is_bot = 0 AND s.my_team IS NOT NULL AND sp.team = s.my_team
+         GROUP BY sp.primary_id ORDER BY matches DESC, lastPlayedAt DESC`,
+      )
+      .all() as { primaryId: string; name: string; matches: number; wins: number; losses: number; firstPlayedAt: number; lastPlayedAt: number; known: number }[];
+    return rows.map((r) => ({ ...r, known: r.known === 1 }));
+  }
+
+  /** Matches a player was on my team in, newest first. */
+  matchesWith(primaryId: string): string[] {
+    return (
+      this.stmt(
+        `SELECT DISTINCT s.id AS id, s.started_at FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+         WHERE sp.primary_id = ? AND s.kind = 'match' AND sp.is_me = 0 AND s.my_team IS NOT NULL AND sp.team = s.my_team
+         ORDER BY s.started_at DESC`,
+      ).all(primaryId) as { id: string }[]
+    ).map((r) => r.id);
+  }
+
+  /** Names a player has played under, newest first. */
+  playerNames(primaryId: string): string[] {
+    return (
+      this.stmt(
+        `SELECT sp.name AS name, MAX(s.started_at) AS last FROM session_players sp JOIN sessions s ON s.id = sp.session_id
+         WHERE sp.primary_id = ? GROUP BY sp.name ORDER BY last DESC`,
+      ).all(primaryId) as { name: string }[]
+    ).map((r) => r.name);
+  }
+
+  playerNote(primaryId: string): string | null {
+    return (this.stmt("SELECT note FROM player_notes WHERE primary_id = ?").get(primaryId) as { note: string } | undefined)?.note ?? null;
+  }
+
+  /** A player's note; null or blank removes it. */
+  setPlayerNote(primaryId: string, note: string | null): void {
+    if (note === null || !note.trim()) this.stmt("DELETE FROM player_notes WHERE primary_id = ?").run(primaryId);
+    else this.stmt("INSERT INTO player_notes (primary_id, note) VALUES (?, ?) ON CONFLICT(primary_id) DO UPDATE SET note = excluded.note").run(primaryId, note);
+  }
+
+  playerTags(primaryId: string): string[] {
+    return (this.stmt("SELECT tag FROM player_tags WHERE primary_id = ? ORDER BY tag COLLATE NOCASE").all(primaryId) as { tag: string }[]).map((r) => r.tag);
+  }
+
+  /** Every player's tags, for the list. */
+  allPlayerTags(): Map<string, string[]> {
+    const m = new Map<string, string[]>();
+    for (const r of this.db.prepare("SELECT primary_id, tag FROM player_tags ORDER BY tag COLLATE NOCASE").all() as { primary_id: string; tag: string }[]) {
+      m.set(r.primary_id, [...(m.get(r.primary_id) ?? []), r.tag]);
+    }
+    return m;
+  }
+
+  /** Replace a player's tags, tidied like a match's (see setTags). */
+  setPlayerTags(primaryId: string, tags: readonly string[]): void {
+    const byKey = new Map<string, string>();
+    for (const t of tags.map((t) => t.trim().replace(/\s+/g, " ")).filter(Boolean)) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
+    const used = this.db.prepare("SELECT tag FROM player_tags WHERE tag = ? AND primary_id != ? LIMIT 1");
+    const clean = [...byKey.values()].map((t) => (used.get(t, primaryId) as { tag: string } | undefined)?.tag ?? t);
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM player_tags WHERE primary_id = ?").run(primaryId);
+      const add = this.db.prepare("INSERT INTO player_tags (primary_id, tag) VALUES (?, ?)");
+      for (const t of clean) add.run(primaryId, t);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /** Player tags in use, most used first (suggestions). */
+  playerTagCounts(): { tag: string; count: number }[] {
+    return this.db
+      .prepare("SELECT tag, COUNT(*) AS count FROM player_tags GROUP BY tag COLLATE NOCASE ORDER BY count DESC, tag COLLATE NOCASE")
       .all() as { tag: string; count: number }[];
   }
 

@@ -187,6 +187,33 @@ describe("GET /api/sessions", () => {
     await api.patchSession(first.sessionId, { tags: [] });
   });
 
+  it("lists players who've been on my team, with our record, and one player's page", async () => {
+    const { players, overall } = await api.players();
+    const mate = players.find((p) => p.primaryId === TEAMMATE)!;
+    const party = (await api.sessions({ with: "party", kind: "match", limit: 500 })).items;
+    expect(mate).toMatchObject({ name: "Teammate", known: true, matches: party.length, tags: [], hasNote: false });
+    expect(mate.wins + mate.losses).toBe(party.filter((s) => s.outcome === "win" || s.outcome === "loss").length);
+    expect(players.find((p) => p.primaryId === ME)).toBeUndefined();
+    expect(players.map((p) => p.matches)).toEqual([...players.map((p) => p.matches)].sort((a, b) => b - a));
+    expect(overall.wins + overall.losses).toBeGreaterThan(mate.wins + mate.losses);
+
+    const page = await api.player(TEAMMATE);
+    expect(page.matches.map((m) => m.id).sort()).toEqual(party.map((m) => m.id).sort());
+    expect(page.byMode.reduce((n, b) => n + b.matches, 0)).toBe(party.length);
+    expect(page.me.withThem.matches).toBe(mate.wins + mate.losses);
+    expect(page.them.matches).toBe(mate.wins + mate.losses);
+    expect(page.player.names).toEqual(["Teammate"]);
+
+    // Notes and tags, tidied like a match's; kept by PrimaryId.
+    const saved = await api.patchPlayer(TEAMMATE, { note: "Plays **back**", tags: ["Rotates", "rotates", " Calls  boost "] });
+    expect(saved.player).toMatchObject({ note: "Plays **back**", tags: ["Calls boost", "Rotates"], hasNote: true });
+    expect((await api.players()).tagCounts.map((t) => t.tag)).toEqual(["Calls boost", "Rotates"]);
+    await api.patchPlayer(TEAMMATE, { note: "  ", tags: [] });
+    expect((await api.player(TEAMMATE)).player).toMatchObject({ note: null, tags: [], hasNote: false });
+    await expect(api.player("Epic|nobody|0")).rejects.toMatchObject({ status: 404 });
+    await expect(api.patchPlayer("Epic|nobody|0", { note: "x" })).rejects.toMatchObject({ status: 404 });
+  });
+
   it("rejects bad queries with 400", async () => {
     const res = await app.request("/api/sessions?teamSize=7");
     expect(res.status).toBe(400);

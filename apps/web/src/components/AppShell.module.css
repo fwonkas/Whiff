@@ -141,9 +141,17 @@
   }
   .nav {
     order: 2;
-    width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
+    gap: 0;
+    /* Bleed into the gutters so all five tabs fit a 390 px phone; narrower ones scroll. */
+    margin-inline: -8px;
+    width: calc(100% + 16px);
+  }
+  .navLink {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 0 7px;
   }
   .play {
     order: 4;

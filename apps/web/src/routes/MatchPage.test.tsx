@@ -282,6 +282,8 @@ describe("Match screen", () => {
     expect(names.filter(Boolean)).toEqual([expect.stringMatching(/^Your team/), expect.stringMatching(/^Me \(you\)MVP/), "PatTeammate", expect.stringMatching(/^Opponents/), "Rival", "DropinJoined late"]);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Win 2–1 in overtime$/);
     expect(screen.getByRole("heading", { level: 1 }).parentElement).toHaveTextContent(/MVP$/);
+    // Teammates' names open their page; mine and opponents' don't.
+    expect(within(table).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([["Pat", "/players/mate"]]);
   });
 
   it("marks no MVP in 1s, where the winner always is", async () => {

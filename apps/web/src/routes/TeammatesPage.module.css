@@ -1,0 +1,267 @@
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.search {
+  min-height: 34px;
+  width: 200px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* The list: star outside the row's link (a button can't go inside one). */
+.list {
+  overflow: hidden;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  border-top: 1px solid var(--rule);
+}
+.star {
+  display: grid;
+  place-items: center;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 80px 200px 110px;
+  grid-template-areas: "name matches record last";
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px 12px 0;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+}
+a.row:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.head {
+  padding: 12px 20px 8px 48px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.head > span:first-child {
+  display: none;
+}
+.name {
+  grid-area: name;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.playerName {
+  font-weight: 600;
+}
+.noteMark {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+.tags {
+  flex-basis: 100%;
+}
+.matches {
+  grid-area: matches;
+  text-align: right;
+}
+.record {
+  grid-area: record;
+  white-space: nowrap;
+}
+.vs {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.last {
+  grid-area: last;
+  text-align: right;
+  white-space: nowrap;
+}
+.narrow {
+  display: none;
+}
+.foot {
+  margin: 0;
+  padding: 12px 20px;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .head {
+    display: none;
+  }
+  .item {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name last"
+      "matches record record";
+    gap: 4px 12px;
+    padding-right: var(--gutter);
+  }
+  .matches {
+    text-align: left;
+  }
+  .narrow {
+    display: inline;
+  }
+  .search {
+    width: 100%;
+  }
+}
+
+/* Player page */
+.back {
+  align-self: flex-start;
+  font-size: 14px;
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
+}
+.big {
+  font-size: 15px;
+}
+.big > .num,
+.big > :global(.num) {
+  font-size: 26px;
+  font-weight: 600;
+}
+.table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  padding: 4px 16px 4px 0;
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.table th[scope="row"] {
+  text-align: left;
+  color: var(--text-soft);
+}
+.table thead th {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.matchList {
+  overflow: hidden;
+}
+.matchList > h2 {
+  padding: 16px 20px 8px;
+}
+.matchRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--rule);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+}
+a.matchRow:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.nickname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.nickname input {
+  min-height: 32px;
+  width: 200px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.matchRow {
+  grid-template-areas: "when playlist outcome";
+}
+.when {
+  grid-area: when;
+}
+.playlist {
+  grid-area: playlist;
+}
+.outcome {
+  grid-area: outcome;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .matchRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "when outcome"
+      "playlist outcome";
+    gap: 2px 12px;
+    padding-inline: var(--gutter);
+  }
+  .playlist {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+}

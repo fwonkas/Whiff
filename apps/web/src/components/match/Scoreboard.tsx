@@ -1,9 +1,11 @@
 import type { DetailPlayer } from "@rl/api-contract";
+import { Link } from "@tanstack/react-router";
 import styles from "./match.module.css";
 
 /**
  * The game's end-of-match scoreboard, my team first, each team by score.
  * A real table: on phones it scrolls sideways with the name column pinned.
+ * Teammates' names open their player page.
  */
 const COLUMNS = [
   { key: "score", label: "Score", short: "Score" },
@@ -51,7 +53,13 @@ export function Scoreboard({ players, myTeam, mvpKey }: { players: DetailPlayer[
                   <tr key={p.key} data-me={p.isMe || undefined}>
                     <th scope="row" className={styles.nameCol}>
                       <span className={styles.playerName}>
-                        {p.name}
+                        {mine && !p.isMe && !p.isBot ? (
+                          <Link to="/players/$id" params={{ id: p.key }}>
+                            {p.name}
+                          </Link>
+                        ) : (
+                          p.name
+                        )}
                         {p.isMe && <span className="visually-hidden"> (you)</span>}
                       </span>
                       <span className={styles.tags}>

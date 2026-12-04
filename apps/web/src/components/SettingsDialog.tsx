@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   NOTIFICATION_KINDS,
@@ -11,8 +12,7 @@ import {
   type UploadKind,
   type UploadVisibility,
 } from "@rl/api-contract";
-import { useConfig, useOpenInApp, usePatchConfig, usePickFolder, useRestartApp, useTeammateSuggestions, useTestBallchasing } from "../lib/api.tsx";
-import { formatDay } from "../lib/format.ts";
+import { useConfig, useOpenInApp, usePatchConfig, usePickFolder, useRestartApp, useTestBallchasing } from "../lib/api.tsx";
 import { BallchasingFetch, ReplaysOverview } from "./ReplayPanels.tsx";
 import styles from "./SettingsDialog.module.css";
 
@@ -413,10 +413,6 @@ function GeneralPanel({ config, save }: PanelProps) {
 
 function PlayerPanel({ config, save }: PanelProps) {
   const id = useId();
-  const suggestions = useTeammateSuggestions(true);
-  const known = new Set(config.knownTeammates.map((t) => t.primaryId));
-  const setTeammates = (list: ConfigResponse["knownTeammates"]) =>
-    save({ knownTeammates: list.map((t) => ({ primaryId: t.primaryId, ...(t.name ? { name: t.name } : {}) })) });
 
   return (
     <>
@@ -440,67 +436,15 @@ function PlayerPanel({ config, save }: PanelProps) {
         </Row>
       </Section>
 
-      <Section
-        title="Known teammates"
-        hint="Matches with one of them on your team count as “With teammates”. Changing the list updates past matches too."
-      >
-        {config.knownTeammates.length ? (
-          <ul className={styles.list}>
-            {config.knownTeammates.map((t) => (
-              <li key={t.primaryId} className={styles.listItem}>
-                <TeammateName
-                  value={t.name ?? ""}
-                  primaryId={t.primaryId}
-                  onCommit={(name) => setTeammates(config.knownTeammates.map((x) => (x.primaryId === t.primaryId ? { ...x, name: name || null } : x)))}
-                />
-                <Button kind="danger" onClick={() => setTeammates(config.knownTeammates.filter((x) => x.primaryId !== t.primaryId))}>
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">No known teammates yet.</p>
-        )}
-
-        <h4 className={styles.subTitle}>Played on your team</h4>
-        {suggestions.isPending ? (
-          <p className="muted">Loading…</p>
-        ) : suggestions.isError ? (
-          <p className="muted">Couldn’t load players: {suggestions.error.message}</p>
-        ) : (
-          <ul className={styles.list}>
-            {suggestions.data
-              .filter((s) => !known.has(s.primaryId))
-              .slice(0, 12)
-              .map((s) => (
-                <li key={s.primaryId} className={styles.listItem}>
-                  <span className={styles.player}>
-                    <strong>{s.name}</strong>
-                    <span className="muted">
-                      {s.matches} {s.matches === 1 ? "match" : "matches"} · last {formatDay(s.lastPlayedAt)}
-                    </span>
-                  </span>
-                  <Button onClick={() => setTeammates([...config.knownTeammates, { primaryId: s.primaryId, name: s.name }])}>Add</Button>
-                </li>
-              ))}
-          </ul>
-        )}
+      <Section title="Known teammates" hint="Matches with one of them on your team count as “With teammates”. Changing the list updates past matches too.">
+        <p className={styles.small} style={{ margin: 0 }}>
+          {config.knownTeammates.length
+            ? `${config.knownTeammates.length} known: ${config.knownTeammates.map((t) => t.name ?? t.primaryId).join(", ")}. `
+            : "No known teammates yet. "}
+          Star players on the <Link to="/teammates">Teammates</Link> tab to add them; each player’s page has their name, tags and notes.
+        </p>
       </Section>
     </>
-  );
-}
-
-function TeammateName({ value, primaryId, onCommit }: { value: string; primaryId: string; onCommit: (v: string) => void }) {
-  const id = useId();
-  return (
-    <span className={styles.player}>
-      <label htmlFor={id} className="visually-hidden">
-        Name for {primaryId}
-      </label>
-      <TextField id={id} value={value} placeholder="Name" onCommit={onCommit} />
-      <span className={`muted num ${styles.small}`}>{primaryId}</span>
-    </span>
   );
 }
 

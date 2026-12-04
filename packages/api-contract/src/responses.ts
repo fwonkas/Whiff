@@ -409,3 +409,51 @@ export interface TagsResponse {
   /** Known teammates' names: automatic tags, so not suggested for typing. */
   teammates: string[];
 }
+
+/** A player who has been on my team. */
+export interface PlayerListItem {
+  primaryId: string;
+  /** The name they last played under. */
+  name: string;
+  /** A known teammate (Settings' list): their matches count as with teammates, and their name is a match tag. */
+  known: boolean;
+  matches: number;
+  wins: number;
+  losses: number;
+  /** Of matches won or lost together. */
+  winRate: number | null;
+  firstPlayedAt: number;
+  lastPlayedAt: number;
+  tags: string[];
+  hasNote: boolean;
+}
+
+export interface PlayersResponse {
+  /** Most matches together first. */
+  players: PlayerListItem[];
+  /** My record in all matches, to compare with. */
+  overall: { wins: number; losses: number };
+  /** My tags on players, for suggestions. */
+  tagCounts: { tag: string; count: number }[];
+}
+
+/** Averages per match won or lost; null with none. */
+export interface PlayerAverages {
+  matches: number;
+  score: number | null;
+  goals: number | null;
+  assists: number | null;
+  saves: number | null;
+  shots: number | null;
+}
+
+export interface PlayerResponse {
+  player: PlayerListItem & { names: string[]; note: string | null };
+  /** By team size, most matches first. */
+  byMode: { teamSize: number; matches: number; wins: number; losses: number }[];
+  /** My averages with them, and in my other matches of the same team sizes; theirs with me. */
+  me: { withThem: PlayerAverages & { touchShare: number | null }; without: PlayerAverages & { touchShare: number | null; wins: number; losses: number } };
+  them: PlayerAverages;
+  /** Matches together, newest first. */
+  matches: SessionListItem[];
+}

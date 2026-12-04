@@ -71,6 +71,9 @@ export function AppShell() {
             <Link to="/trends" className={styles.navLink} activeOptions={{ includeSearch: false }}>
               Trends
             </Link>
+            <Link to="/teammates" className={styles.navLink} activeOptions={{ includeSearch: false }}>
+              Teammates
+            </Link>
             <Link to="/about" className={styles.navLink}>
               About
             </Link>

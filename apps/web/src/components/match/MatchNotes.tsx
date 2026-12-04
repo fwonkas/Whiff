@@ -12,13 +12,39 @@ import styles from "./MatchNotes.module.css";
  */
 export function MatchNotes({ sessionId, note }: { sessionId: string; note: string | null }) {
   const patch = usePatchSession();
+  return (
+    <NotesEditor
+      id={sessionId}
+      note={note}
+      saving={patch.isPending}
+      error={patch.isError ? patch.error.message : null}
+      onSave={(text, done) => patch.mutate({ id: sessionId, body: { note: text } }, { onSuccess: done })}
+    />
+  );
+}
+
+/** Markdown notes, shown formatted with Edit, or a textarea while editing (a match's, a player's). */
+export function NotesEditor({
+  id: sessionId,
+  note,
+  saving,
+  error,
+  onSave,
+}: {
+  id: string;
+  note: string | null;
+  saving: boolean;
+  error: string | null;
+  /** Save the note (null when emptied); call `done` once saved. */
+  onSave: (text: string | null, done: () => void) => void;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   const editing = draft !== null;
 
   const save = () => {
     if (draft === null) return;
     const text = draft.trim();
-    patch.mutate({ id: sessionId, body: { note: text || null } }, { onSuccess: () => setDraft(null) });
+    onSave(text || null, () => setDraft(null));
   };
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -64,19 +90,19 @@ export function MatchNotes({ sessionId, note }: { sessionId: string; note: strin
             autoFocus
           />
           <div className={styles.actions}>
-            <button type="button" className={panels.button} data-kind="primary" disabled={patch.isPending} onClick={save}>
+            <button type="button" className={panels.button} data-kind="primary" disabled={saving} onClick={save}>
               Save
             </button>
-            <button type="button" className={panels.button} disabled={patch.isPending} onClick={() => setDraft(null)}>
+            <button type="button" className={panels.button} disabled={saving} onClick={() => setDraft(null)}>
               Cancel
             </button>
             <span id={`notes-hint-${sessionId}`} className="muted">
               Markdown. Ctrl+Enter saves.
             </span>
           </div>
-          {patch.isError && (
+          {error && (
             <p role="alert" className={styles.error}>
-              Couldn’t save the notes: {patch.error.message}
+              Couldn’t save the notes: {error}
             </p>
           )}
         </>

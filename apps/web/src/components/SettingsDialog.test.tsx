@@ -75,7 +75,7 @@ function renderAt(url: string, extra: { canQuitGame?: boolean; replays?: Replays
     openInApp: vi.fn(async () => ({ ok: true })),
     appUpdate: vi.fn(async () => extra.update ?? { update: null, canInstall: true }),
     installUpdate: vi.fn(async () => ({ ok: true })),
-    teammateSuggestions: vi.fn(async () => [{ primaryId: "Epic|teammate|0", name: "Teammate", matches: 9, lastPlayedAt: Date.now(), known: false }]),
+    players: vi.fn(async () => ({ players: [], overall: { wins: 0, losses: 0 }, tagCounts: [] })),
   } as unknown as ApiClient;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = makeRouter(queryClient, createMemoryHistory({ initialEntries: [url] }));
@@ -213,7 +213,7 @@ describe("Trends", () => {
   it("is in the nav", async () => {
     renderAt("/sessions");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "Practice", "Trends", "About"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Sessions", "Practice", "Trends", "Teammates", "About"]);
   });
 
   it("General → Trends picks the modes it opens with, keeping at least one", async () => {
@@ -244,8 +244,11 @@ describe("settings dialog", () => {
 
     await userEvent.click(within(dialog).getByRole("tab", { name: "Player" }));
     expect(router.state.location.hash).toBe("settings/player");
-    await userEvent.click(await within(dialog).findByRole("button", { name: "Add" }));
-    expect(api.patchConfig).toHaveBeenLastCalledWith({ knownTeammates: [{ primaryId: "Epic|teammate|0", name: "Teammate" }] });
+    // Known teammates moved to the Teammates tab; the link closes Settings.
+    await userEvent.click(await within(dialog).findByRole("link", { name: "Teammates" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/teammates"));
+    expect(router.state.location.hash).toBe("");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument());
   });
 
   it("Appearance picks the tray icon (desktop app)", async () => {

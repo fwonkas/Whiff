@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { z } from "zod";
-import { OpenTarget, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
+import { OpenTarget, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PatchPlayerBody, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
 import type { StatsService } from "./service.ts";
 
 export interface ApiOptions {
@@ -246,13 +246,28 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
       service.invalidate(id);
     }
     if (body.data.tags !== undefined && !service.db.setTags(id, body.data.tags)) return c.json({ error: "not found" }, 404);
-        if (!service.db.updateSession(id, body.data)) return c.json({ error: "not found" }, 404);
+    if (!service.db.updateSession(id, body.data)) return c.json({ error: "not found" }, 404);
     // Other open dashboards (a phone) see the change.
     service.invalidate(id);
     return c.json(service.detail(id)!.session);
   });
 
   app.get("/api/tags", (c) => c.json(service.tags()));
+  app.get("/api/players", (c) => c.json(service.players()));
+  app.get("/api/players/:id", (c) => {
+    const p = service.player(c.req.param("id"));
+    return p ? c.json(p) : c.json({ error: "not found" }, 404);
+  });
+  app.patch("/api/players/:id", async (c) => {
+    const body = PatchPlayerBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalid(c, body.error);
+    const id = c.req.param("id");
+    if (!service.player(id)) return c.json({ error: "not found" }, 404);
+    if (body.data.note !== undefined) service.db.setPlayerNote(id, body.data.note);
+    if (body.data.tags !== undefined) service.db.setPlayerTags(id, body.data.tags);
+    service.notifyChanged();
+    return c.json(service.player(id));
+  });
 
   app.get("/api/trends", (c) => {
     const q = TrendsQuery.safeParse(c.req.query());

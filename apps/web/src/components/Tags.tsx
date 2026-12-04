@@ -50,16 +50,45 @@ export function TagList({ tags, teammates, className = "" }: { tags: string[]; t
 export function TagEditor({ sessionId, tags, teammates }: { sessionId: string; tags: string[]; teammates: string[] }) {
   const patch = usePatchSession();
   const known = useTags();
-  const [draft, setDraft] = useState("");
-  const listId = useId();
   // Show a change at once; the saved list arrives when the page refreshes.
   const pending = patch.isPending && patch.variables?.id === sessionId ? patch.variables.body.tags : undefined;
-  const mine = pending ?? tags;
-  const taken = new Set([...mine, ...teammates].map((t) => t.toLowerCase()));
   const teammateNames = new Set((known.data?.teammates ?? []).map((t) => t.toLowerCase()));
-  const suggestions = (known.data?.tags ?? []).map((t) => t.tag).filter((t) => !taken.has(t.toLowerCase()) && !teammateNames.has(t.toLowerCase()));
+  return (
+    <TagField
+      tags={pending ?? tags}
+      auto={teammates}
+      suggestions={(known.data?.tags ?? []).map((t) => t.tag).filter((t) => !teammateNames.has(t.toLowerCase()))}
+      onSave={(next) => patch.mutate({ id: sessionId, body: { tags: next } })}
+      error={patch.isError && patch.variables?.body.tags ? patch.error.message : null}
+      link={(tag, auto) => ({ to: "/sessions", search: { tag }, title: auto ? "Known teammate, tagged automatically" : `Matches tagged ${tag}` })}
+    />
+  );
+}
 
-  const save = (next: string[]) => patch.mutate({ id: sessionId, body: { tags: next } });
+/**
+ * Tags with add (suggesting `suggestions`) and remove; `auto` ones (a known
+ * teammate's name on a match) can't be removed. With `link`, each tag links
+ * somewhere (the list filtered by it).
+ */
+export function TagField({
+  tags: mine,
+  auto = [],
+  suggestions: all,
+  onSave: save,
+  error,
+  link,
+}: {
+  tags: string[];
+  auto?: string[];
+  suggestions: string[];
+  onSave: (tags: string[]) => void;
+  error: string | null;
+  link?: (tag: string, auto: boolean) => { to: string; search: Record<string, unknown>; title: string };
+}) {
+  const [draft, setDraft] = useState("");
+  const listId = useId();
+  const taken = new Set([...mine, ...auto].map((t) => t.toLowerCase()));
+  const suggestions = all.filter((t) => !taken.has(t.toLowerCase()));
   const add = (e: FormEvent) => {
     e.preventDefault();
     const tag = draft.trim().replace(/\s+/g, " ");
@@ -70,11 +99,17 @@ export function TagEditor({ sessionId, tags, teammates }: { sessionId: string; t
   return (
     <div className={styles.editor}>
       <ul className={styles.list} aria-label="Tags">
-        {merged(teammates, mine).map((t) => (
+        {merged(auto, mine).map((t) => (
           <li key={t.tag} className={styles.tag} data-teammate={t.teammate || undefined}>
-            <Link to="/sessions" search={{ tag: t.tag }} className={styles.link} title={t.teammate ? "Known teammate, tagged automatically" : `Matches tagged ${t.tag}`}>
-              <TagLabel {...t} />
-            </Link>
+            {link ? (
+              <Link {...(link(t.tag, t.teammate) as { to: "/sessions"; search: { tag: string }; title: string })} className={styles.link}>
+                <TagLabel {...t} />
+              </Link>
+            ) : (
+              <span className={styles.link}>
+                <TagLabel {...t} />
+              </span>
+            )}
             {!t.teammate && (
               <button type="button" className={styles.remove} aria-label={`Remove tag ${t.tag}`} onClick={() => save(mine.filter((m) => m !== t.tag))}>
                 <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
@@ -108,9 +143,9 @@ export function TagEditor({ sessionId, tags, teammates }: { sessionId: string; t
           </button>
         )}
       </form>
-      {patch.isError && patch.variables?.body.tags && (
+      {error && (
         <p role="alert" className={styles.error}>
-          Couldn’t save the tags: {patch.error.message}
+          Couldn’t save the tags: {error}
         </p>
       )}
     </div>

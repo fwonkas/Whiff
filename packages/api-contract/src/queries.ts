@@ -103,6 +103,13 @@ export const PatchSessionBody = z.object({
 });
 export type PatchSessionBody = z.infer<typeof PatchSessionBody>;
 
+/** My note (Markdown) and tags on a player. */
+export const PatchPlayerBody = z.object({
+  note: z.string().max(20_000).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(TAG_MAX)).max(30).optional(),
+});
+export type PatchPlayerBody = z.infer<typeof PatchPlayerBody>;
+
 export const ReplayGotoBody = z.object({
   replayId: z.string().regex(/^[0-9A-Fa-f]{32}$/),
   frame: z.number().int().nonnegative(),

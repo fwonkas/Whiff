@@ -6,6 +6,9 @@ import type {
   FreeplayItem,
   FreeplayQuery,
   FreeplayResponse,
+  PlayerListItem,
+  PlayerResponse,
+  PlayersResponse,
   Pack,
   PlaySessionItem,
   PlaySessionsQuery,
@@ -121,6 +124,11 @@ export class StatsService {
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Something outside the cached sessions changed (a player's note or tags): tell open dashboards. */
+  notifyChanged(): void {
+    this.changed();
   }
 
   private changed(): void {
@@ -405,6 +413,81 @@ export class StatsService {
       for (const t of mine) add(t, false);
     }
     return [...counts.values()].sort((a, b) => Number(b.teammate) - Number(a.teammate) || b.count - a.count || a.tag.localeCompare(b.tag));
+  }
+
+  /** Everyone who has been on my team, with our record together, my tags and whether there's a note. */
+  players(): PlayersResponse {
+    const tags = this.db.allPlayerTags();
+    const notes = new Set((this.db.db.prepare("SELECT primary_id FROM player_notes").all() as { primary_id: string }[]).map((r) => r.primary_id));
+    const decided = this.matchMetricsFor({}).filter((m) => m.outcome === "win" || m.outcome === "loss");
+    return {
+      players: this.db.teammates().map((p) => this.playerItem(p, tags.get(p.primaryId) ?? [], notes.has(p.primaryId))),
+      overall: { wins: decided.filter((m) => m.outcome === "win").length, losses: decided.filter((m) => m.outcome === "loss").length },
+      tagCounts: this.db.playerTagCounts(),
+    };
+  }
+
+  private playerItem(p: ReturnType<StatsDb["teammates"]>[number], tags: string[], hasNote: boolean): PlayerListItem {
+    return { ...p, winRate: p.wins + p.losses ? p.wins / (p.wins + p.losses) : null, tags, hasNote };
+  }
+
+  /**
+   * One player who has been on my team: our record (by team size), my
+   * averages with them against my other matches of the same team sizes,
+   * theirs with me, and our matches. Null for someone never on my team.
+   */
+  player(primaryId: string): PlayerResponse | null {
+    const row = this.db.teammates().find((p) => p.primaryId === primaryId);
+    if (!row) return null;
+    const note = this.db.playerNote(primaryId);
+    const ids = this.db.matchesWith(primaryId);
+    const together = new Set(ids);
+    const all = this.matchMetricsFor({});
+    const decided = all.filter((m) => m.outcome === "win" || m.outcome === "loss");
+    const withThem = decided.filter((m) => together.has(m.sessionId));
+    const sizes = new Set(withThem.map((m) => m.teamSize));
+    const without = decided.filter((m) => !together.has(m.sessionId) && sizes.has(m.teamSize));
+    const avg = (xs: (number | null | undefined)[]) => {
+      const v = xs.filter((x): x is number => typeof x === "number");
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    };
+    const mine = (ms: typeof decided) => ({
+      matches: ms.length,
+      score: avg(ms.map((m) => m.me.score)),
+      goals: avg(ms.map((m) => m.me.goals)),
+      assists: avg(ms.map((m) => m.me.assists)),
+      saves: avg(ms.map((m) => m.me.saves)),
+      shots: avg(ms.map((m) => m.me.shots)),
+      touchShare: avg(ms.map((m) => m.touchShare)),
+    });
+    const theirs = withThem.map((m) => this.get(m.sessionId)?.session.players.find((p) => p.key === primaryId)?.stats);
+    const byMode = new Map<number, { teamSize: number; matches: number; wins: number; losses: number }>();
+    for (const m of all) {
+      if (!together.has(m.sessionId) || m.teamSize === null) continue;
+      const b = byMode.get(m.teamSize) ?? { teamSize: m.teamSize, matches: 0, wins: 0, losses: 0 };
+      b.matches++;
+      if (m.outcome === "win") b.wins++;
+      if (m.outcome === "loss") b.losses++;
+      byMode.set(m.teamSize, b);
+    }
+    const index = this.playSessionIndex();
+    return {
+      player: { ...this.playerItem(row, this.db.playerTags(primaryId), note !== null), names: this.db.playerNames(primaryId), note },
+      byMode: [...byMode.values()].sort((a, b) => b.matches - a.matches),
+      me: {
+        withThem: mine(withThem),
+        without: { ...mine(without), wins: without.filter((m) => m.outcome === "win").length, losses: without.filter((m) => m.outcome === "loss").length },
+      },
+      them: {
+        matches: theirs.filter(Boolean).length,
+        score: avg(theirs.map((t) => t?.score)),
+        goals: avg(theirs.map((t) => t?.goals)),
+        assists: avg(theirs.map((t) => t?.assists)),
+        saves: avg(theirs.map((t) => t?.saves)),
+        shots: avg(theirs.map((t) => t?.shots)),
+      },
+      matches: ids.map((id) => this.listItem(id, index)).filter((x): x is SessionListItem => x !== null),
+    };
   }
 
   /** Every tag of mine in use (suggestions), and the known teammates' names (automatic tags). */
