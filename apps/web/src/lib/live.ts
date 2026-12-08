@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { LiveMessage } from "@rl/api-contract";
+import type { LiveActivity, LiveMessage } from "@rl/api-contract";
 import { keys } from "./api.tsx";
 
 /** Messages that mean data may have changed are gathered this long, then the screens fetch once. */
@@ -14,9 +14,16 @@ const REFRESH_DELAY_MS = 250;
  * Only the queries on screen fetch again; the rest are marked stale. The
  * settings form's data ("config") is left alone, so an edit isn't undone.
  */
-export function useLiveStatus(): { connected: boolean; gameConnected: boolean } {
+export interface LiveStatus {
+  connected: boolean;
+  gameConnected: boolean;
+  /** What's open in the game, with `startedAt` moved onto this device's clock. */
+  activity: LiveActivity | null;
+}
+
+export function useLiveStatus(): LiveStatus {
   const queryClient = useQueryClient();
-  const [state, setState] = useState({ connected: false, gameConnected: false });
+  const [state, setState] = useState<LiveStatus>({ connected: false, gameConnected: false, activity: null });
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -46,7 +53,10 @@ export function useLiveStatus(): { connected: boolean; gameConnected: boolean } 
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data)) as LiveMessage;
         if (m.type === "status") {
-          setState({ connected: true, gameConnected: m.gameConnected });
+          const skew = m.sentAt === undefined ? 0 : Date.now() - m.sentAt;
+          const a = m.activity;
+          const activity = a ? { ...a, startedAt: a.startedAt + skew, pausedAt: a.pausedAt === null ? null : a.pausedAt + skew } : null;
+          setState({ connected: true, gameConnected: m.gameConnected, activity });
           // The game started or closed: queries that carry it (the Play and Watch buttons) are out of date.
           if (lastGame !== undefined && lastGame !== m.gameConnected) refresh();
           lastGame = m.gameConnected;
@@ -55,7 +65,7 @@ export function useLiveStatus(): { connected: boolean; gameConnected: boolean } 
       };
       ws.onclose = () => {
         lastGame = undefined;
-        setState({ connected: false, gameConnected: false });
+        setState({ connected: false, gameConnected: false, activity: null });
         if (!closed) retry = setTimeout(open, 3000);
       };
     };
@@ -78,5 +88,5 @@ export function useLiveStatus(): { connected: boolean; gameConnected: boolean } 
  * The live status, shared from the app shell so screens don't each open a
  * socket. Null outside the shell (component tests): treat as unknown.
  */
-export const LiveStatusContext = createContext<{ connected: boolean; gameConnected: boolean } | null>(null);
+export const LiveStatusContext = createContext<LiveStatus | null>(null);
 export const useSharedLiveStatus = () => useContext(LiveStatusContext);

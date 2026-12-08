@@ -2,6 +2,8 @@ import { PLAYLISTS } from "@rl/schema";
 import { matchMetrics, practiceSummary } from "@rl/metrics";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ingestRecording } from "../src/ingest.ts";
+import { readRecording } from "../src/recording.ts";
+import { Sessionizer } from "../src/sessionizer.ts";
 import type { Session } from "@rl/domain";
 import { allFixtures, fixture, fixtureLines, ME, spliceRecording, TEAMMATE, writeRecording } from "./fixtures.ts";
 
@@ -174,6 +176,28 @@ describe("practice", () => {
     expect(f!.goals).toHaveLength(2);
     expect(f!.gameSpeed).toBe(0.85);
     expect(f!.pausedSeconds).toBeGreaterThan(60);
+  });
+
+  it("says what's open now: freeplay from its MatchCreated until MatchDestroyed (the header's timer)", async () => {
+    const seen: string[] = [];
+    let open: { kind: string; startedAt: number; pausedMs: number } | null = null;
+    let sawPause = false;
+    const sz = new Sessionizer({ myPrimaryIds: [ME], knownTeammates: [] }, () => {});
+    for await (const e of readRecording(fixture("freeplay"))) {
+      if (e.kind !== "message") continue;
+      sz.ingest(e.receivedAt, e.msg);
+      const a = sz.activity();
+      const key = a ? `${a.kind}` : "none";
+      if (seen.at(-1) !== key) seen.push(key);
+      if (a) open = a;
+      if (a?.pausedAt != null) sawPause = true;
+    }
+    expect(seen).toEqual(["none", "freeplay", "none"]);
+    const [f] = await sessions("freeplay");
+    expect(open!.startedAt).toBe(f!.startedAt);
+    // Pauses come off, as on Practice.
+    expect(sawPause).toBe(true);
+    expect(open!.pausedMs / 1000).toBeCloseTo(f!.pausedSeconds, 0);
   });
 
   it("freeplay speed works whether GoalTime counts per round or from the session start", async () => {

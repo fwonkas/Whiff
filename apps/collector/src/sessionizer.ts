@@ -231,6 +231,13 @@ export class Sessionizer {
     this.recordCasual = config.recordCasual ?? false;
   }
 
+  /** What's open in the game right now, once its first tick says what it is. */
+  activity(): { kind: SessionKind; startedAt: number; pausedMs: number; pausedAt: number | null } | null {
+    const b = this.current;
+    if (!b || !b.sawTick || b.destroyedAt !== null) return null;
+    return { kind: b.kind, startedAt: b.startedAt, pausedMs: b.pausedMs, pausedAt: b.paused ? b.pauseStartedAt : null };
+  }
+
   /** The recordCasual setting changed: applies to matches that end from now on. */
   setRecordCasual(on: boolean): void {
     this.recordCasual = on;

@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import type { LiveActivity } from "@rl/api-contract";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useConfig, useLaunchGame, useSettings } from "../lib/api.tsx";
 import { LiveStatusContext, useLiveStatus } from "../lib/live.ts";
@@ -90,6 +91,7 @@ export function AppShell() {
               <>
                 <span className={styles.dot} data-on={live.gameConnected} data-busy={launching} aria-hidden="true" />
                 {status}
+                {live.activity && <Elapsed activity={live.activity} />}
               </>
             )}
             {failure && <span className={styles.failure}>{failure}</span>}
@@ -116,5 +118,45 @@ export function AppShell() {
         />
       )}
     </div>
+  );
+}
+
+const TIMED: Partial<Record<LiveActivity["kind"], string>> = { freeplay: "Freeplay", training: "Training" };
+
+/** m:ss, or h:mm:ss from an hour. */
+export function formatElapsed(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** Time played, without pauses (as Practice counts it). */
+export function activeMs(a: LiveActivity, now: number): number {
+  return now - a.startedAt - a.pausedMs - (a.pausedAt === null ? 0 : now - a.pausedAt);
+}
+
+/**
+ * How long this freeplay or training has been played, ticking each second and
+ * stopped while paused. Its own
+ * component so the tick re-renders only this; role="timer" keeps screen
+ * readers from announcing every second inside the status region.
+ */
+function Elapsed({ activity }: { activity: LiveActivity }) {
+  const label = TIMED[activity.kind];
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (!label || activity.pausedAt !== null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [label, activity.pausedAt]);
+  if (!label) return null;
+  return (
+    <span className={styles.elapsed} role="timer" aria-live="off" data-paused={activity.pausedAt !== null}>
+      {label} <span className="num">{formatElapsed(activeMs(activity, now))}</span>
+      {activity.pausedAt !== null && " · paused"}
+    </span>
   );
 }

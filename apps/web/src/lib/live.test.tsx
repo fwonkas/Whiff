@@ -70,6 +70,19 @@ describe("the live feed keeps the screens up to date", () => {
     expect(hook.result.current.connected).toBe(true);
   });
 
+  it("carries what's open in the game, moved onto this device's clock", () => {
+    const { hook, socket } = setup();
+    act(() => socket().onopen!());
+    const now = Date.now();
+    // The collector's clock runs 5 s ahead of this device's.
+    act(() => socket().send({ type: "status", gameConnected: true, activity: { kind: "freeplay", startedAt: now + 5000 - 60_000, pausedMs: 0, pausedAt: now + 5000 - 1000 }, sentAt: now + 5000 }));
+    expect(hook.result.current.activity).toEqual({ kind: "freeplay", startedAt: now - 60_000, pausedMs: 0, pausedAt: now - 1000 });
+    act(() => socket().send({ type: "status", gameConnected: true, activity: null, sentAt: now }));
+    expect(hook.result.current.activity).toBeNull();
+    act(() => socket().onclose!());
+    expect(hook.result.current.activity).toBeNull();
+  });
+
   it("fetches again when the game starts or closes, so the Play buttons follow (2026-11-26)", () => {
     const { hook, invalidate, socket } = setup();
     act(() => socket().onopen!());

@@ -50,6 +50,8 @@ Tag matches on their page: type a tag under the title and press Enter (tags you'
 
 Click a match for its page. A match you left before it ended shows as **Left early**, unless all your teammates had already left: then it counts as the loss (or win) its score shows. If the result was settled for another reason, **Count it as a loss** (or win) on its page does the same. In **Replay review**, **Watch** opens the match's replay in the game, and each goal or moment has its own Watch button that jumps there a few seconds before. While watching, `Ctrl+Alt+R` goes back to where the last jump started.
 
+While you're in freeplay or a training pack, the indicator at the top right shows how long you've played it, without time in the pause menu (the same time Practice counts).
+
 **Teammates** lists your known teammates and anyone you've played with at least twice; **Everyone** adds the rest, and the search box finds anyone by name. The star makes a player a known teammate: their matches count as "With teammates" and get their name as a tag. A player's name opens their page, and so does a teammate's name on a match's scoreboard. There you can give a known teammate your own name for them, tag the player and keep notes (Markdown, like a match's).
 
 ### Saving replays

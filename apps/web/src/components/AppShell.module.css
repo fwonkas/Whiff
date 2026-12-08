@@ -80,6 +80,20 @@
   background: var(--us);
 }
 
+/* Freeplay or training time, readable from across the desk. */
+.elapsed {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.elapsed[data-paused="true"] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 /* "Game not running" becomes a button when the desktop app can launch the game. */
 .launch {
   display: inline-flex;

@@ -285,11 +285,24 @@ export interface PracticeResponse {
   packs: Pack[];
 }
 
+/**
+ * A match, freeplay, training pack or replay open in the game, since
+ * `startedAt`; paused for `pausedMs` so far, and since `pausedAt` if paused
+ * now (times on the collector's clock).
+ */
+export interface LiveActivity {
+  kind: SessionKind;
+  startedAt: number;
+  pausedMs: number;
+  pausedAt: number | null;
+}
+
 /** Messages on the /live WebSocket. Send `{ command: GameCommand }` the other way. */
 export type LiveMessage =
   | { type: "game"; receivedAt: number; event: string; data: unknown }
   | { type: "session"; session: { id: string; kind: SessionKind; startedAt: number; outcome: Outcome | null } }
-  | { type: "status"; gameConnected: boolean }
+  /** `activity`: what's open in the game now (null when nothing is); `sentAt` is the collector's clock, so screens on other devices can allow for theirs. */
+  | { type: "status"; gameConnected: boolean; activity?: LiveActivity | null; sentAt?: number }
   /** Something the dashboard shows may have changed (a replay analyzed or uploaded, a star from another device, an import): fetch again. */
   | { type: "changed" }
   | { type: "error"; error: string };

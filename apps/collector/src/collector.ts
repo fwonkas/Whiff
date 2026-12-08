@@ -521,6 +521,17 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     const text = JSON.stringify(m);
     for (const c of live.clients) if (c.readyState === c.OPEN) c.send(text);
   };
+  // The status, with what's open in the game (the header times freeplay from it).
+  const liveStatus = (): LiveMessage => ({ type: "status", gameConnected, activity: gameConnected ? sessionizer.activity() : null, sentAt: Date.now() });
+  let lastActivity = "";
+  /** Sends the status again when what's open in the game changed. */
+  const activityChanged = () => {
+    const a = gameConnected ? sessionizer.activity() : null;
+    const key = a ? `${a.kind}@${a.startedAt}:${a.pausedMs}:${a.pausedAt}` : "";
+    if (key === lastActivity) return;
+    lastActivity = key;
+    broadcast(liveStatus());
+  };
   // Tell open dashboards to fetch again when what they show may have changed:
   // every cache invalidation, gathered for a moment (a run of uploads is one message).
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -622,6 +633,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     onReplayDone: (_id, at) => {
       raw.write({ receivedAt: at, note: "replay-ended" });
       sessionizer.endReplay(at);
+      activityChanged();
     },
   });
   const remote = new ReplayRemote({
@@ -674,7 +686,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       raw.write({ receivedAt: at, note: "connected" });
       connectedAt = at;
       db.saveConnection({ connectedAt: at, disconnectedAt: null });
-      broadcast({ type: "status", gameConnected });
+      broadcast(liveStatus());
       log(`connected to ${opts.gameUrl}`);
       notify();
       if (afterLaunch) setTimeout(runAfterLaunch, CONNECT_SETTLE_MS).unref();
@@ -701,6 +713,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       if (r.ok) {
         raw.write({ receivedAt: at, msg: r.msg });
         sessionizer.ingest(at, r.msg);
+        activityChanged();
         broadcast({ type: "game", receivedAt: at, event: r.msg.Event, data: r.msg.Data });
       } else {
         // Keep anything unrecognized in the raw log, decoded where possible.
@@ -729,7 +742,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
         log("game disconnected");
       }
       gameConnected = false;
-      broadcast({ type: "status", gameConnected });
+      broadcast(liveStatus());
       notify();
       if (!stopped) {
         retryTimer = setTimeout(connect, retryMs);
@@ -740,7 +753,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
   };
 
   live.on("connection", (client: WsClient) => {
-    client.send(JSON.stringify({ type: "status", gameConnected } satisfies LiveMessage));
+    client.send(JSON.stringify(liveStatus()));
     client.on("message", (data) => {
       let parsed: unknown;
       try {
@@ -853,6 +866,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       if (gameConnected) raw.write({ receivedAt: Date.now(), note: paused ? "paused" : "resumed" });
       if (paused) {
         sessionizer.disconnect();
+        activityChanged();
         backfill.stop("recording paused");
       }
       log(paused ? "recording paused" : "recording resumed");

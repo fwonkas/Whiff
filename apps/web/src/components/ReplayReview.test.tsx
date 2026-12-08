@@ -36,7 +36,7 @@ function renderReview(
   render(
     <ApiProvider client={api}>
       <QueryClientProvider client={queryClient}>
-        <LiveStatusContext.Provider value={live}>
+        <LiveStatusContext.Provider value={live && { activity: null, ...live }}>
           <ReplayReview sessionId="m1" />
         </LiveStatusContext.Provider>
       </QueryClientProvider>
