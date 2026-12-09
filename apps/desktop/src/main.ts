@@ -476,8 +476,22 @@ const readTrayIcon = (): TrayIcon => {
   return (TRAY_ICONS as readonly unknown[]).includes(v) ? (v as TrayIcon) : "default";
 };
 let trayIcon: TrayIcon = "default";
-const icon = (paused: boolean) =>
-  nativeImage.createFromPath(join(assets, `tray${trayIcon === "default" ? "" : `-${trayIcon}`}${paused ? "-paused" : ""}${updateReady ? "-update" : ""}.png`));
+const trayFile = (set: TrayIcon, paused: boolean) =>
+  join(assets, `tray${set === "default" ? "" : `-${set}`}${paused ? "-paused" : ""}${updateReady ? "-update" : ""}.png`);
+let warnedIcon = "";
+/**
+ * The tray image; the color one if the chosen set's file won't load. A file
+ * that doesn't decode leaves an empty gap in the tray (2026-12-08: the
+ * installed tray-white.png had turned to zeros).
+ */
+const icon = (paused: boolean) => {
+  const file = trayFile(trayIcon, paused);
+  const image = nativeImage.createFromPath(file);
+  if (!image.isEmpty() || trayIcon === "default") return image;
+  if (warnedIcon !== file) log(`couldn't load the tray icon ${file}; using the default one (reinstalling Whiff restores it)`);
+  warnedIcon = file;
+  return nativeImage.createFromPath(trayFile("default", paused));
+};
 
 function statusLine(s: CollectorStatus): string {
   if (s.paused) return "Recording paused";
