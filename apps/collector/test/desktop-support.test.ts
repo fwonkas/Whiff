@@ -116,6 +116,41 @@ describe("launching the game", () => {
     expect(findGameLaunch(env)).toEqual({ store: "epic", uri: "com.epicgames.launcher://apps/Sugar?action=launch&silent=true" });
   });
 
+  it("finds the game in the rebuilt Epic launcher's installations.jsonl (2026-12-10)", () => {
+    const root = mkdtempSync(join(tmpdir(), "rl-eglv2-"));
+    const game = join(root, "Epic Games", "rocketleague");
+    mkdirSync(join(game, "TAGame", "Config"), { recursive: true });
+    writeFileSync(join(game, "TAGame", "Config", "DefaultStatsAPI.ini"), "[TAGame.MatchStatsExporter_TA]\nPacketSendRate=0\n");
+    const eglv2 = join(root, "Local", "com.epicgames.eglv2");
+    mkdirSync(eglv2, { recursive: true });
+    // As on Joe's PC: a header whose count is off, an incomplete line then the complete one for the same
+    // install, and another game; plus a half-written last line. The legacy ProgramData folder is gone.
+    const row = (o: object) => JSON.stringify(o);
+    const rl = { installationId: "E1FA", dir: game, namespace: "9773aa1aa54f4f7b80e44bef04986cea", itemId: "530145df28a24424923f5828cc9031a1", artifactId: "Sugar" };
+    writeFileSync(
+      join(eglv2, "installations.jsonl"),
+      [
+        row({ version: 1, writtenAt: "2026-12-10T18:12:26Z", entries: 0 }),
+        row({ installationId: "OTHER", complete: true, dir: root, namespace: "x", itemId: "y", artifactId: "Lorikeet" }),
+        row({ ...rl, complete: false, pendingVersion: "60.1" }),
+        row({ ...rl, complete: true }),
+        '{"installationId":"HALF',
+      ].join("\n") + "\n",
+    );
+    const env = { LOCALAPPDATA: join(root, "Local"), ProgramData: join(root, "ProgramData"), "ProgramFiles(x86)": root };
+    expect(findGameLaunch(env)).toEqual({
+      store: "epic",
+      uri: "com.epicgames.launcher://apps/9773aa1aa54f4f7b80e44bef04986cea%3A530145df28a24424923f5828cc9031a1%3ASugar?action=launch&silent=true",
+    });
+    expect(findRocketLeagueInstalls(env)).toEqual([game]);
+
+    // Updating an installed game: still there. A first install still downloading: not yet.
+    writeFileSync(join(eglv2, "installations.jsonl"), [row({ ...rl, complete: true }), row({ ...rl, complete: false, pendingVersion: "61" })].join("\n"));
+    expect(findGameLaunch(env)?.store).toBe("epic");
+    writeFileSync(join(eglv2, "installations.jsonl"), row({ ...rl, complete: false, pendingVersion: "60.1" }));
+    expect(findGameLaunch(env)).toBeNull();
+  });
+
   it("reads tasklist output", () => {
     expect(tasklistHasGame('"RocketLeague.exe","12345","Console","1","1,234,567 K"\r\n')).toBe(true);
     expect(tasklistHasGame("INFO: No tasks are running which match the specified criteria.\r\n")).toBe(false);

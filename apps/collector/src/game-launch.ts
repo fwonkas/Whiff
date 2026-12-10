@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { epicRocketLeague } from "./epic.ts";
 import { steamLibraries } from "./stats-api-setup.ts";
 
 /**
@@ -37,26 +38,13 @@ export interface GameLaunch {
 }
 
 /**
- * How to launch the game on this PC: Epic first (its manifest), then Steam
- * (the game folder in the Steam root or any library). Null when neither has it.
+ * How to launch the game on this PC: Epic first (either launcher's list,
+ * epic.ts), then Steam (the game folder in the Steam root or any library).
+ * Null when neither has it.
  */
 export function findGameLaunch(env: NodeJS.ProcessEnv = process.env): GameLaunch | null {
-  const programData = env.ProgramData ?? "C:\\ProgramData";
-  const manifests = join(programData, "Epic", "EpicGamesLauncher", "Data", "Manifests");
-  let files: string[] = [];
-  try {
-    files = readdirSync(manifests).filter((f) => f.endsWith(".item"));
-  } catch {
-    // No Epic launcher.
-  }
-  for (const file of files) {
-    try {
-      const m = JSON.parse(readFileSync(join(manifests, file), "utf8")) as EpicManifest;
-      if (/rocket league/i.test(m.DisplayName ?? "")) return { store: "epic", uri: epicLaunchUri(m) };
-    } catch {
-      // Not a manifest we can read.
-    }
-  }
+  const [epic] = epicRocketLeague(env);
+  if (epic) return { store: "epic", uri: epicLaunchUri({ AppName: epic.appName, CatalogNamespace: epic.namespace, CatalogItemId: epic.itemId }) };
   const steamRoot = join(env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Steam");
   const libraries = [steamRoot, ...steamLibraries(join(steamRoot, "steamapps", "libraryfolders.vdf"))];
   if (libraries.some((lib) => existsSync(join(lib, "steamapps", "common", "rocketleague")))) {

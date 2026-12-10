@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { epicRocketLeague } from "./epic.ts";
 
 /**
  * Turning on the game's Stats API, so nobody has to edit an ini file by hand.
@@ -98,22 +99,12 @@ export function statsApiIniPath(installDir: string): string | null {
 }
 
 /**
- * Rocket League install folders on this PC (Windows): from the Epic launcher's
- * install manifests, then Steam's library folders. Only folders that have a
- * Stats API ini are returned.
+ * Rocket League install folders on this PC (Windows): from either Epic
+ * launcher's list of installs (epic.ts), then Steam's library folders. Only
+ * folders that have a Stats API ini are returned.
  */
 export function findRocketLeagueInstalls(env: NodeJS.ProcessEnv = process.env): string[] {
-  const found: string[] = [];
-  const programData = env.ProgramData ?? "C:\\ProgramData";
-  const manifests = join(programData, "Epic", "EpicGamesLauncher", "Data", "Manifests");
-  for (const file of safeList(manifests).filter((f) => f.endsWith(".item"))) {
-    try {
-      const m = JSON.parse(readFileSync(join(manifests, file), "utf8")) as { DisplayName?: string; InstallLocation?: string };
-      if (m.InstallLocation && /rocket league/i.test(m.DisplayName ?? "")) found.push(m.InstallLocation);
-    } catch {
-      // Not a manifest we can read.
-    }
-  }
+  const found: string[] = epicRocketLeague(env).flatMap((i) => (i.dir ? [i.dir] : []));
   const steamRoots = [join(env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Steam")];
   for (const root of steamRoots) {
     const libraries = [root, ...steamLibraries(join(root, "steamapps", "libraryfolders.vdf"))];
@@ -128,11 +119,3 @@ export function steamLibraries(vdfPath: string): string[] {
   const text = readFileSync(vdfPath, "utf8");
   return [...text.matchAll(/"path"\s+"([^"]+)"/g)].map((m) => m[1]!.replace(/\\\\/g, "\\"));
 }
-
-const safeList = (dir: string) => {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
-  }
-};
