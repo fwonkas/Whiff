@@ -4,12 +4,14 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { LoginBody, type MeResponse } from "@rl/api-contract";
+import { CreateDeviceBody, LoginBody, type DevicesResponse, type MeResponse } from "@rl/api-contract";
 import { LoginLimiter } from "./auth.ts";
 import type { ServerConfig } from "./config.ts";
+import { type Devices } from "./devices.ts";
 import type { UserRegistry } from "./registry.ts";
 import type { UserRow } from "./serverdb.ts";
-import type { Users } from "./users.ts";
+import { createSyncRoutes, type SyncEnv } from "./sync.ts";
+import { UserError, type Users } from "./users.ts";
 
 export const SESSION_COOKIE = "whiff_session";
 
@@ -44,8 +46,8 @@ function sameOrigin(c: Context): boolean {
   }
 }
 
-export function createServerApp(opts: { config: ServerConfig; users: Users; registry: UserRegistry; limiter?: LoginLimiter }): ServerApp {
-  const { config, users, registry } = opts;
+export function createServerApp(opts: { config: ServerConfig; users: Users; devices: Devices; registry: UserRegistry; limiter?: LoginLimiter; now?: () => number }): ServerApp {
+  const { config, users, devices, registry } = opts;
   const limiter = opts.limiter ?? new LoginLimiter();
   const app = new Hono();
 
@@ -61,6 +63,9 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; regi
     const token = getCookie(c, SESSION_COOKIE);
     return token ? users.userForLogin(token) : null;
   };
+
+  /** The token of an `Authorization: Bearer` header, if there is one. */
+  const bearer = (c: Context): string | null => c.req.header("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
 
   app.use("*", async (c, next) => {
     await next();
@@ -107,9 +112,60 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; regi
     return user ? c.json(me(user)) : c.json({ error: "not signed in" }, 401);
   });
 
+  // Device tokens are managed from the browser only: a token can't make or revoke tokens.
+  app.get("/api/devices", (c) => {
+    const user = currentUser(c);
+    if (!user) return c.json({ error: "not signed in" }, 401);
+    return c.json({ devices: devices.list(user.id) } satisfies DevicesResponse);
+  });
+
+  app.post("/api/devices", async (c) => {
+    const user = currentUser(c);
+    if (!user) return c.json({ error: "not signed in" }, 401);
+    const body = CreateDeviceBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid request", details: z.flattenError(body.error) }, 400);
+    try {
+      c.header("Cache-Control", "no-store");
+      return c.json(devices.create(user.id, body.data.name, body.data.scope), 201);
+    } catch (e) {
+      if (e instanceof UserError) return c.json({ error: e.message }, 409);
+      throw e;
+    }
+  });
+
+  app.delete("/api/devices/:id", (c) => {
+    const user = currentUser(c);
+    if (!user) return c.json({ error: "not signed in" }, 401);
+    return devices.revoke(user.id, c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+  });
+
+  // The desktop app's endpoints: a token with the sync scope, never the browser's cookie.
+  const sync = new Hono<SyncEnv>();
+  sync.use("*", async (c, next) => {
+    const token = bearer(c);
+    const auth = token ? devices.authenticate(token) : null;
+    if (!auth) return c.json({ error: "missing or invalid token" }, 401);
+    if (auth.device.scope !== "sync") return c.json({ error: "this token is for the app API, not for sync" }, 403);
+    c.set("user", auth.user);
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  sync.route("/", createSyncRoutes((id) => registry.get(id), opts.now));
+  app.route("/sync", sync);
+  app.all("/sync/*", (c) => c.json({ error: "not found" }, 404));
+
   // Everything else under /api is one user's data: the user's own API over their own database.
   app.all("/api/*", (c) => {
-    const user = currentUser(c);
+    let user: UserRow | null;
+    const token = bearer(c);
+    if (token) {
+      // A device token with the api scope acts like the signed-in browser. A bad token is not "try the cookie".
+      const auth = devices.authenticate(token);
+      if (auth && auth.device.scope !== "api") return c.json({ error: "this token is for sync, not for the app API" }, 403);
+      user = auth?.user ?? null;
+    } else {
+      user = currentUser(c);
+    }
     if (!user) return c.json({ error: "not signed in" }, 401);
     c.header("Cache-Control", "no-store");
     return registry.get(user.id).api.fetch(c.req.raw, c.env);

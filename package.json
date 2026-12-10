@@ -18,6 +18,7 @@
     "collect": "npm run start -w @rl/collector",
     "server": "npm run start -w @rl/server",
     "server:user": "npm run user -w @rl/server --",
+    "server:push": "npm run push -w @rl/server --",
     "ingest": "npm run ingest -w @rl/collector --",
     "retitle": "npm run retitle -w @rl/collector --",
     "mock": "npm run start -w @rl/mock-game --",

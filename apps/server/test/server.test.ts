@@ -8,6 +8,7 @@ import { fixture, ME } from "../../collector/test/fixtures.ts";
 import { createServerApp, SESSION_COOKIE, type ServerApp } from "../src/app.ts";
 import { LoginLimiter } from "../src/auth.ts";
 import type { ServerConfig } from "../src/config.ts";
+import { Devices } from "../src/devices.ts";
 import { UserRegistry } from "../src/registry.ts";
 import { ServerDb } from "../src/serverdb.ts";
 import { UserError, Users, LOGIN_LIFETIME_MS } from "../src/users.ts";
@@ -17,6 +18,7 @@ let dir: string;
 let clock = 1_800_000_000_000;
 let db: ServerDb;
 let users: Users;
+let devices: Devices;
 let registry: UserRegistry;
 let server: ServerApp;
 let config: ServerConfig;
@@ -41,8 +43,9 @@ beforeAll(async () => {
   config = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: web, trustProxy: false };
   db = new ServerDb(":memory:");
   users = new Users(db, () => clock);
+  devices = new Devices(db, () => clock);
   registry = new UserRegistry(config.dataDir);
-  server = createServerApp({ config, users, registry, limiter: new LoginLimiter(5, 15 * 60_000, () => clock) });
+  server = createServerApp({ config, users, devices, registry, limiter: new LoginLimiter(5, 15 * 60_000, () => clock) });
   aliceId = (await users.add("alice", PASSWORD, true)).id;
   bobId = (await users.add("Bob", PASSWORD)).id;
   // Alice has a match; Bob has none.

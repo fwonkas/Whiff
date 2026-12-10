@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { LiveMessage } from "@rl/api-contract";
 import { createServerApp } from "./app.ts";
+import { Devices } from "./devices.ts";
 import type { ServerConfig } from "./config.ts";
 import { UserRegistry } from "./registry.ts";
 import { ServerDb } from "./serverdb.ts";
@@ -16,6 +17,7 @@ const CHANGE_BROADCAST_MS = 500;
 export interface RunningServer {
   port: number;
   users: Users;
+  devices: Devices;
   registry: UserRegistry;
   close(): Promise<void>;
 }
@@ -24,8 +26,9 @@ export interface RunningServer {
 export async function startServer(config: ServerConfig, log: (m: string) => void = console.log): Promise<RunningServer> {
   const serverDb = new ServerDb(join(config.dataDir, "server.db"));
   const users = new Users(serverDb);
+  const devices = new Devices(serverDb);
   const registry = new UserRegistry(config.dataDir);
-  const { app, userFromCookies } = createServerApp({ config, users, registry });
+  const { app, userFromCookies } = createServerApp({ config, users, devices, registry });
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host, overrideGlobalObjects: false }) as Server;
   await new Promise<void>((resolve, reject) => {
@@ -71,6 +74,7 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
   return {
     port,
     users,
+    devices,
     registry,
     async close() {
       clearInterval(purge);

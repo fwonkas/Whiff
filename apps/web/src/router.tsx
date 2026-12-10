@@ -6,6 +6,7 @@ import { cachedUi, defaultSessionsSearch } from "./lib/ui-prefs.ts";
 import { MatchPage } from "./routes/MatchPage.tsx";
 import { PracticePage } from "./routes/PracticePage.tsx";
 import { AboutPage } from "./routes/AboutPage.tsx";
+import { DevicesPage } from "./routes/DevicesPage.tsx";
 import { SessionsPage } from "./routes/SessionsPage.tsx";
 import { TrendsPage } from "./routes/TrendsPage.tsx";
 import { PlayerPage, TeammatesPage } from "./routes/TeammatesPage.tsx";
@@ -127,6 +128,13 @@ export const playerRoute = createRoute({
   component: PlayerPage,
 });
 
+/** Tokens for the desktop and phone apps. Only a Whiff service has them. */
+export const devicesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/devices",
+  component: DevicesPage,
+});
+
 export const aboutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/about",
@@ -153,7 +161,7 @@ export const replaysRoute = createRoute({
   },
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute, trendsRoute, practiceRoute, teammatesRoute, playerRoute, aboutRoute, replaysRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute, trendsRoute, practiceRoute, teammatesRoute, playerRoute, aboutRoute, devicesRoute, replaysRoute]);
 
 /** `history` is for tests (a memory history); the app uses the browser's. */
 export function makeRouter(queryClient: QueryClient, history?: RouterHistory) {

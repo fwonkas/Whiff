@@ -9,7 +9,8 @@
   "scripts": {
     "start": "tsx --no-warnings=ExperimentalWarning src/main.ts",
     "dev": "tsx watch --no-warnings=ExperimentalWarning src/main.ts",
-    "user": "tsx --no-warnings=ExperimentalWarning src/cli.ts"
+    "user": "tsx --no-warnings=ExperimentalWarning src/cli.ts",
+    "push": "tsx --no-warnings=ExperimentalWarning src/push-cli.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.5",

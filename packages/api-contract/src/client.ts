@@ -1,4 +1,5 @@
 import type { LoginBody, MeResponse } from "./auth.ts";
+import type { CreateDeviceBody, CreatedDevice, DevicesResponse } from "./sync.ts";
 import type { FreeplayQuery, PatchPlayerBody, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
 import type { ReplayActionResponse, ReplaysResponse, BallchasingFetchResponse, LaunchGameResponse, ReplayGotoResponse, ReplayAnalysisResponse, ReviewResponse, SettingsResponse } from "./responses.ts";
@@ -65,6 +66,10 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     me: () => get<MeResponse>("/api/auth/me"),
     login: (body: LoginBody) => request<MeResponse>("POST", "/api/auth/login", body),
     logout: () => request<null>("POST", "/api/auth/logout"),
+    /** Device tokens (a Whiff service, signed in with the browser). */
+    devices: () => get<DevicesResponse>("/api/devices"),
+    createDevice: (body: CreateDeviceBody) => request<CreatedDevice>("POST", "/api/devices", body),
+    revokeDevice: (id: string) => request<null>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
     settings: () => get<SettingsResponse>("/api/settings"),
     sessions: (q: Partial<SessionsQuery> = {}) => get<SessionsResponse>("/api/sessions", q),
     summary: (q: Partial<SummaryQuery> = {}) => get<SummaryResponse>("/api/summary", q),

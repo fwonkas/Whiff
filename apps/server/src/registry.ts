@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { createApi, StatsDb, StatsService } from "@rl/collector";
-import type { SettingsResponse } from "@rl/api-contract";
+import type { ReplayAnalysisResponse, SettingsResponse } from "@rl/api-contract";
+import { ensureSyncTables } from "./sync.ts";
 
 /** One user's data: their own database, and the API over it. Nothing here is shared between users. */
 export interface UserData {
@@ -19,6 +20,18 @@ export const SERVER_SETTINGS: SettingsResponse = {
   ballchasing: false,
   server: true,
 };
+
+/** A match's replay analysis, as the desktop app computed it and pushed it. The service has no replay files of its own to analyze yet. */
+export function analysisFor(service: StatsService, db: StatsDb, sessionId: string): ReplayAnalysisResponse | null {
+  const s = service.session(sessionId);
+  if (!s) return null;
+  const guid = s.matchGuid?.toUpperCase();
+  if (s.kind !== "match" || !guid) return { state: "no-replay" };
+  const row = db.replayAnalysis(guid);
+  if (row?.analysis) return { state: "ready", replayId: row.replayId, analysis: row.analysis };
+  if (row?.error) return { state: "failed", replayId: row.replayId, error: row.error };
+  return { state: "no-replay" };
+}
 
 /**
  * Opens each user's database the first time they need it. A user's data lives
@@ -41,8 +54,9 @@ export class UserRegistry {
       const dir = this.dirOf(userId);
       const db = new StatsDb(join(dir, "whiff.db"));
       const service = new StatsService(db, { replayDirs: [join(dir, "replays")] });
-      const api = createApi({ service, gameConnected: () => false, settings: () => SERVER_SETTINGS });
+      const api = createApi({ service, gameConnected: () => false, settings: () => SERVER_SETTINGS, analysis: (id) => analysisFor(service, db, id) });
       this.open.set(userId, (u = { dir, db, service, api }));
+      ensureSyncTables(u);
       service.onChange(() => this.listeners.forEach((fn) => fn(userId)));
       void service.warm();
     }

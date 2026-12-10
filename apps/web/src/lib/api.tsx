@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
-import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type LoginBody, type OpenTarget, type PatchPlayerBody, type PatchSessionBody, type PlayerResponse, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
+import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type CreateDeviceBody, type FreeplayQuery, type LoginBody, type OpenTarget, type PatchPlayerBody, type PatchSessionBody, type PlayerResponse, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
 import { cacheUi } from "./ui-prefs.ts";
 
 /**
@@ -27,6 +27,7 @@ export const keys = {
   review: (id: string) => ["rl", "review", id] as const,
   analysis: (id: string) => ["rl", "analysis", id] as const,
   me: () => ["rl", "me"] as const,
+  devices: () => ["rl", "devices"] as const,
   settings: () => ["rl", "settings"] as const,
   config: () => ["rl", "config"] as const,
   replays: () => ["rl", "replays"] as const,
@@ -420,5 +421,30 @@ export function useLogout() {
       forgetData(queryClient);
       void queryClient.invalidateQueries({ queryKey: keys.me() });
     },
+  });
+}
+
+/** The tokens this account has made for apps (a Whiff service only). */
+export function useDevices() {
+  const api = useApi();
+  return useQuery({ queryKey: keys.devices(), queryFn: () => api.devices() });
+}
+
+/** Make a token. The answer holds the whole token, once: it isn't kept anywhere the page can read it again. */
+export function useCreateDevice() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateDeviceBody) => api.createDevice(body),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.devices() }),
+  });
+}
+
+export function useRevokeDevice() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.revokeDevice(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.devices() }),
   });
 }

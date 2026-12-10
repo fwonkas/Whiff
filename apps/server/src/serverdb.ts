@@ -11,6 +11,18 @@ export interface UserRow {
   createdAt: number;
 }
 
+export interface DeviceRow {
+  id: string;
+  userId: string;
+  name: string;
+  scope: "sync" | "api";
+  tokenHash: string;
+  prefix: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+}
+
 export interface LoginSessionRow {
   userId: string;
   expiresAt: number;
@@ -35,6 +47,20 @@ const MIGRATIONS: string[] = [
     expires_at INTEGER NOT NULL
   );
   CREATE INDEX login_sessions_user ON login_sessions(user_id);
+  `,
+  `
+  CREATE TABLE device_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('sync', 'api')),
+    token_hash TEXT NOT NULL UNIQUE,
+    prefix TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  );
+  CREATE INDEX device_tokens_user ON device_tokens(user_id);
   `,
 ];
 
@@ -135,5 +161,44 @@ export class ServerDb {
 
   deleteExpiredLoginSessions(now: number): void {
     this.db.prepare("DELETE FROM login_sessions WHERE expires_at <= ?").run(now);
+  }
+
+  private toDevice(r: Record<string, unknown>): DeviceRow {
+    return {
+      id: String(r.id),
+      userId: String(r.user_id),
+      name: String(r.name),
+      scope: r.scope as "sync" | "api",
+      tokenHash: String(r.token_hash),
+      prefix: String(r.prefix),
+      createdAt: Number(r.created_at),
+      lastUsedAt: r.last_used_at === null ? null : Number(r.last_used_at),
+      revokedAt: r.revoked_at === null ? null : Number(r.revoked_at),
+    };
+  }
+
+  insertDevice(d: DeviceRow): void {
+    this.db
+      .prepare("INSERT INTO device_tokens (id, user_id, name, scope, token_hash, prefix, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(d.id, d.userId, d.name, d.scope, d.tokenHash, d.prefix, d.createdAt);
+  }
+
+  /** A user's tokens that still work, oldest first. */
+  activeDevices(userId: string): DeviceRow[] {
+    return this.db.prepare("SELECT * FROM device_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at").all(userId).map((r) => this.toDevice(r));
+  }
+
+  deviceByTokenHash(tokenHash: string): DeviceRow | null {
+    const r = this.db.prepare("SELECT * FROM device_tokens WHERE token_hash = ? AND revoked_at IS NULL").get(tokenHash);
+    return r ? this.toDevice(r) : null;
+  }
+
+  /** False when the user has no such active token. */
+  revokeDevice(userId: string, id: string, now: number): boolean {
+    return this.db.prepare("UPDATE device_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL").run(now, id, userId).changes > 0;
+  }
+
+  touchDevice(id: string, now: number): void {
+    this.db.prepare("UPDATE device_tokens SET last_used_at = ? WHERE id = ?").run(now, id);
   }
 }

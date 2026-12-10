@@ -134,6 +134,9 @@ function Account() {
   const logout = useLogout();
   return (
     <div className={styles.account}>
+      <Link to="/devices" className={styles.signOut}>
+        Devices
+      </Link>
       <span>{me.data?.user.username}</span>
       <button type="button" className={styles.signOut} disabled={logout.isPending} onClick={() => logout.mutate()}>
         Sign out
