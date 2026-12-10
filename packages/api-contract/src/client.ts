@@ -1,3 +1,4 @@
+import type { LoginBody, MeResponse } from "./auth.ts";
 import type { FreeplayQuery, PatchPlayerBody, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
 import type { ReplayActionResponse, ReplaysResponse, BallchasingFetchResponse, LaunchGameResponse, ReplayGotoResponse, ReplayAnalysisResponse, ReviewResponse, SettingsResponse } from "./responses.ts";
@@ -60,6 +61,10 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
 
   return {
     health: () => get<HealthResponse>("/api/health"),
+    /** Who is signed in. 401 on a Whiff service when nobody is; 404 on the desktop app, which has no accounts. */
+    me: () => get<MeResponse>("/api/auth/me"),
+    login: (body: LoginBody) => request<MeResponse>("POST", "/api/auth/login", body),
+    logout: () => request<null>("POST", "/api/auth/logout"),
     settings: () => get<SettingsResponse>("/api/settings"),
     sessions: (q: Partial<SessionsQuery> = {}) => get<SessionsResponse>("/api/sessions", q),
     summary: (q: Partial<SummaryQuery> = {}) => get<SummaryResponse>("/api/summary", q),

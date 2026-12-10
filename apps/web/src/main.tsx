@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createApiClient } from "@rl/api-contract";
+import { AuthGate } from "./components/LoginPage.tsx";
 import { ApiProvider } from "./lib/api.tsx";
 import { makeRouter } from "./router.tsx";
 import "./styles.css";
@@ -17,7 +18,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ApiProvider client={createApiClient()}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <AuthGate>
+          <RouterProvider router={router} />
+        </AuthGate>
       </QueryClientProvider>
     </ApiProvider>
   </StrictMode>,

@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/collector/src", "apps/collector/test", "tools/*/src", "tools/*/test", "vitest.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "apps/collector/src", "apps/collector/test", "apps/server/src", "apps/server/test", "tools/*/src", "tools/*/test", "vitest.config.ts"]
 }

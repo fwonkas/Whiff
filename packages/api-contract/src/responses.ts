@@ -319,6 +319,8 @@ export interface SettingsResponse {
   replayAgainShortcut: string | null;
   /** A ballchasing API key is set, so missing replays can be downloaded from there. */
   ballchasing: boolean;
+  /** Served by a Whiff service, not the desktop app: no game to watch replays in, no settings file. Absent on the desktop app. */
+  server?: boolean;
 }
 
 /** Downloading a match's replay from ballchasing (POST /api/sessions/:id/replay/ballchasing). */

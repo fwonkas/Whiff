@@ -1,4 +1,4 @@
-import { useConfig } from "./api.tsx";
+import { useConfig, useSettings } from "./api.tsx";
 import { useSharedLiveStatus } from "./live.ts";
 import { cachedUi } from "./ui-prefs.ts";
 
@@ -12,13 +12,15 @@ export type WatchMode = "disabled" | "hidden" | "launch";
 export function useWatchControls(): { mode: WatchMode; gameRunning: boolean; shown: boolean; enabled: boolean; markFast: boolean } {
   const ui = useConfig().data?.ui ?? cachedUi();
   const live = useSharedLiveStatus();
+  // A Whiff service has no game to watch replays in.
+  const server = useSettings().data?.server === true;
   const gameRunning = live === null || live.gameConnected;
   const mode: WatchMode = ui.watchWithoutGame ?? (ui.hideReplayControlsWithoutGame ? "hidden" : "disabled");
   return {
     mode,
     gameRunning,
-    shown: gameRunning || mode !== "hidden",
-    enabled: gameRunning || mode === "launch",
+    shown: !server && (gameRunning || mode !== "hidden"),
+    enabled: !server && (gameRunning || mode === "launch"),
     // Settings → Advanced: mark replays played through too fast.
     markFast: ui.markFastPlaybacks ?? false,
   };

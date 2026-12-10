@@ -2,7 +2,7 @@
 
 How Whiff (formerly RL Stats Lab) is built, how to run it from source, and what the game's [Stats API](https://www.rocketleague.com/developer/stats-api) actually does. For installing and using the app, see the [README](../README.md).
 
-Status: **build step 3 of 6** (history dashboard). The plumbing and the Sessions screen are done; Match detail, Trends and Practice are being built.
+Status: **build step 3 of 6** (history dashboard). The Whiff service (`apps/server`) is being built separately: see below. The plumbing and the Sessions screen are done; Match detail, Trends and Practice are being built.
 
 ## How it works
 
@@ -22,6 +22,7 @@ Rocket League ──ws:49124──▶ collector ──▶ raw NDJSON log (source
 | `packages/api-contract` | API query schemas, response types and a small typed client. The server validates with it; the web app builds requests with it. |
 | `apps/collector` | The only client of the game's socket. Sessionizes the stream, writes the raw log and database, and serves the API, live feed and web app. |
 | `apps/web` | React, Vite, TanStack Router (filters as typed URL search params) and TanStack Query. |
+| `apps/server` | The Whiff service: a self-hosted server with accounts, one database per user, the dashboard and (later) sync from the desktop app. See "Whiff service" below. |
 | `tools/mock-game` | Replays any recording as if it were the game, at any speed. |
 | `fixtures/` | Anonymized recordings from real sessions, used by the tests; `*.subtr.json.gz` are anonymized subtr-actor extracts of real replays. |
 
@@ -35,6 +36,17 @@ Saved replays are parsed with [subtr-actor](https://github.com/rlrml/subtr-actor
 - **On screen.** A match's page shows the numbers for every player and my moments to review (whiffs, races lost, 50/50s lost, demos taken, goals conceded while last back), each with a Watch button that jumps the game there 5 s before.
 - **Fixtures.** `npm run replay-fixture -- <file.replay> <name>` writes `fixtures/<name>.subtr.json.gz`: the extract with my ID as `Epic|me|0` (from the settings file, or `--me`), known teammates as `Epic|teammate|0` and everyone else as `anonNNNN` / `Player-NNN`. Real replays stay out of the repo; set `RL_REPLAY=<file>` to run the end-to-end worker test against one.
 - **Still to come:** the embedded 3D replay viewer (`@rlrml/player`), AI coaching from the metrics and moments, and later a "similar situation" search. subtr-actor can also read and write custom training packs (`.tem`), which could turn a replay moment into a drill.
+
+## Whiff service (`apps/server`)
+
+The self-hosted server the desktop app will push its data to, which serves the dashboard from anywhere and becomes the backend for the iOS app. Design, decisions and build order: `claude/whiff-service-design.md` in the Rocket League project. **Built so far: step 1 (accounts, login, the dashboard).** No sync yet: the data folder starts empty.
+
+- **One database per user.** `<dataDir>/users/<userId>/whiff.db` is the collector's own `StatsDb`, read through the collector's own `StatsService` and `createApi`, so what a user can see is limited by which database is opened, not by a filter. `server.db` (`ServerDb`, migrations run in order from `PRAGMA user_version`) holds only accounts and login sessions.
+- **The desktop-only parts are left out, not hidden by hand:** the server calls `createApi` without `replayGoto`, `replayWatch`, `launchGame`, `replays` and `config`, and `/api/settings` says `server: true`. The web app reads that flag (`useSettings().data?.server`): no Watch buttons (`useWatchControls`), no Play, game status or settings dialog in the header (an account name and Sign out instead).
+- **Accounts.** No sign-up: `npm run server:user -- add <name> [--admin]` (asks for a password; `WHIFF_PASSWORD` for scripts), `list`, `passwd`, `disable`, `enable`. Passwords are scrypt hashes (`auth.ts`, at least 10 characters). `POST /api/auth/login` sets an HttpOnly, SameSite=Lax cookie (`whiff_session`, Secure over https) holding a random token; only its SHA-256 is stored. A login lasts 30 days and is renewed when used in its second half; disabling a user signs them out at once and keeps their data. Five failed logins for one client and name lock that pair out for 15 minutes (in memory). Writes with a foreign `Origin` are refused, as in the collector.
+- **The web app** is served from `apps/web/dist` without a login (it shows its own sign-in page: `AuthGate` in `LoginPage.tsx`, from `GET /api/auth/me`: 401 shows the form, 404 means the desktop app, which has no accounts). Everything else under `/api` and the `/live` feed needs the cookie and goes to that user's own API; after a login the cached data of whoever was signed in before is dropped.
+- **Run it:** `npm run build`, `npm run server:user -- add me --admin`, `npm run server` (http://127.0.0.1:49300). Environment: `WHIFF_DATA_DIR` (default `~/.local/share/whiff-server`), `PORT`, `HOST`, `WHIFF_WEB_ROOT`, `WHIFF_TRUST_PROXY=1` behind a reverse proxy (believes `X-Forwarded-Proto` and `X-Forwarded-For`). Serve it over https anywhere but a trusted network.
+- **Tests:** `apps/server/test/server.test.ts` (accounts, login, lockout, expiry, isolation between users, the web app) and the web tests `LoginPage.test.tsx` and `AppShell.server.test.tsx`.
 
 ## Running from source (Windows)
 

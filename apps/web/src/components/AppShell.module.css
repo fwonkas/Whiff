@@ -143,6 +143,29 @@
   color: var(--text);
 }
 
+.account {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.signOut {
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.signOut:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
 /* On phones the status moves under the nav instead of squeezing it. */
 @media (max-width: 700px) {
   .bar {
@@ -170,6 +193,10 @@
   .play {
     order: 4;
     margin-left: 0;
+  }
+  .account {
+    order: 1;
+    margin-left: auto;
   }
   .status {
     order: 3;

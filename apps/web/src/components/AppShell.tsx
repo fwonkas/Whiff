@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { LiveActivity } from "@rl/api-contract";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useConfig, useLaunchGame, useSettings } from "../lib/api.tsx";
+import { useConfig, useLaunchGame, useLogout, useMe, useSettings } from "../lib/api.tsx";
 import { LiveStatusContext, useLiveStatus } from "../lib/live.ts";
 import { cacheUi, cachedUi, defaultSessionsSearch } from "../lib/ui-prefs.ts";
 import { MeBanner } from "./MeBanner.tsx";
@@ -15,6 +15,8 @@ const LAUNCH_WAIT_MS = 3 * 60_000;
 export function AppShell() {
   const live = useLiveStatus();
   const settings = useSettings();
+  // Served by a Whiff service: no game and no settings file; an account instead.
+  const server = settings.data?.server === true;
   const config = useConfig();
   const ui = config.data?.ui ?? cachedUi();
   useEffect(() => {
@@ -79,29 +81,34 @@ export function AppShell() {
               About
             </Link>
           </nav>
-          <HeaderPlay className={styles.play} />
-          <div className={styles.status} role="status">
-            {canLaunch ? (
-              <button type="button" className={styles.launch} onClick={() => launch.mutate()}>
-                <span className={styles.dot} aria-hidden="true" />
-                {status}
-                <span className={styles.launchAction}>Launch</span>
-              </button>
-            ) : (
-              <>
-                <span className={styles.dot} data-on={live.gameConnected} data-busy={launching} aria-hidden="true" />
-                {status}
-                {live.activity && <Elapsed activity={live.activity} />}
-              </>
-            )}
-            {failure && <span className={styles.failure}>{failure}</span>}
-          </div>
-          <button type="button" className={styles.gear} aria-label="Settings" title="Settings" onClick={() => openSettings("general")}>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
+          {server && <Account />}
+          {!server && <HeaderPlay className={styles.play} />}
+          {!server && (
+            <div className={styles.status} role="status">
+              {canLaunch ? (
+                <button type="button" className={styles.launch} onClick={() => launch.mutate()}>
+                  <span className={styles.dot} aria-hidden="true" />
+                  {status}
+                  <span className={styles.launchAction}>Launch</span>
+                </button>
+              ) : (
+                <>
+                  <span className={styles.dot} data-on={live.gameConnected} data-busy={launching} aria-hidden="true" />
+                  {status}
+                  {live.activity && <Elapsed activity={live.activity} />}
+                </>
+              )}
+              {failure && <span className={styles.failure}>{failure}</span>}
+            </div>
+          )}
+          {!server && (
+            <button type="button" className={styles.gear} aria-label="Settings" title="Settings" onClick={() => openSettings("general")}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          )}
         </div>
       </header>
       <div className={styles.content} data-scroll-restoration-id="content">
@@ -110,13 +117,27 @@ export function AppShell() {
           <Outlet />
         </LiveStatusContext.Provider>
       </div>
-      {settingsTab && (
+      {!server && settingsTab && (
         <SettingsDialog
           tab={SETTINGS_TABS.some((t) => t.id === settingsTab) ? settingsTab : "general"}
           onTab={openSettings}
           onClose={closeSettings}
         />
       )}
+    </div>
+  );
+}
+
+/** Who is signed in, and a way out (a Whiff service only). */
+function Account() {
+  const me = useMe();
+  const logout = useLogout();
+  return (
+    <div className={styles.account}>
+      <span>{me.data?.user.username}</span>
+      <button type="button" className={styles.signOut} disabled={logout.isPending} onClick={() => logout.mutate()}>
+        Sign out
+      </button>
     </div>
   );
 }

@@ -18,3 +18,5 @@ export * from "./backfill.ts";
 export * from "./replay-files.ts";
 export * from "./replay-header.ts";
 export * from "./replay-remote.ts";
+export * from "./service.ts";
+export * from "./api.ts";

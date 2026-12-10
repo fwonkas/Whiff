@@ -16,6 +16,8 @@
     "dev": "concurrently -k -n collector,web -c blue,magenta \"npm run dev -w @rl/collector\" \"npm run dev -w @rl/web\"",
     "build": "npm run build -w @rl/web",
     "collect": "npm run start -w @rl/collector",
+    "server": "npm run start -w @rl/server",
+    "server:user": "npm run user -w @rl/server --",
     "ingest": "npm run ingest -w @rl/collector --",
     "retitle": "npm run retitle -w @rl/collector --",
     "mock": "npm run start -w @rl/mock-game --",

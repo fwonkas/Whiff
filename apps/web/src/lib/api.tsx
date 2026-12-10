@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
-import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type OpenTarget, type PatchPlayerBody, type PatchSessionBody, type PlayerResponse, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
+import { createApiClient, type ApiClient, type ConfigPatch, type ConfigResponse, type FreeplayQuery, type LoginBody, type OpenTarget, type PatchPlayerBody, type PatchSessionBody, type PlayerResponse, type SessionDetailResponse, type SessionsQuery, type SessionsResponse, type SummaryQuery, type TrendsQuery } from "@rl/api-contract";
 import { cacheUi } from "./ui-prefs.ts";
 
 /**
@@ -26,6 +26,7 @@ export const keys = {
   playSessions: () => ["rl", "play-sessions"] as const,
   review: (id: string) => ["rl", "review", id] as const,
   analysis: (id: string) => ["rl", "analysis", id] as const,
+  me: () => ["rl", "me"] as const,
   settings: () => ["rl", "settings"] as const,
   config: () => ["rl", "config"] as const,
   replays: () => ["rl", "replays"] as const,
@@ -382,4 +383,42 @@ export function useDeleteSession() {
 export function useOpenInApp() {
   const api = useApi();
   return useMutation({ mutationFn: (what: OpenTarget) => api.openInApp(what) });
+}
+
+/**
+ * Who is signed in, on a Whiff service. 401: nobody (the sign-in page shows);
+ * 404 on the desktop app, which has no accounts, so the app opens straight away.
+ */
+export function useMe() {
+  const api = useApi();
+  return useQuery({ queryKey: keys.me(), queryFn: () => api.me(), retry: false, staleTime: Infinity });
+}
+
+/** Everything cached belonged to whoever was signed in before; only who's signed in is kept. */
+function forgetData(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[1] !== "me" });
+}
+
+export function useLogin() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: LoginBody) => api.login(body),
+    onSuccess: (me) => {
+      forgetData(queryClient);
+      queryClient.setQueryData(keys.me(), me);
+    },
+  });
+}
+
+export function useLogout() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.logout(),
+    onSettled: () => {
+      forgetData(queryClient);
+      void queryClient.invalidateQueries({ queryKey: keys.me() });
+    },
+  });
 }
