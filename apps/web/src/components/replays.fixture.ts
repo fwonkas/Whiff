@@ -4,7 +4,7 @@ import type { ReplayMatchItem, ReplaysResponse } from "@rl/api-contract";
 export const day = new Date(2026, 10, 3, 21, 0).getTime();
 const item = (over: Partial<ReplayMatchItem>): ReplayMatchItem => ({
   sessionId: "m1", startedAt: day, playlistId: 11, playlistName: "Ranked Doubles", arena: "Stadium_P", outcome: "win", goalsFor: 3, goalsAgainst: 1, mvp: false,
-  source: "live", state: "saved", replayId: "A".repeat(32), played: true, history: null, notOnBallchasing: false, ...over,
+  source: "live", state: "saved", replayId: "A".repeat(32), played: true, history: null, notOnBallchasing: false, onService: null, keep: null, ...over,
 });
 export const replaysData: ReplaysResponse = {
   matches: [

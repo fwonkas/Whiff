@@ -44,6 +44,8 @@ const ConfigFile = z.object({
   syncToken: z.string().optional(),
   /** Back up finished raw recordings to the service (default on). */
   syncRecordings: z.boolean().default(true),
+  /** Send every saved replay to the service (default off); a match marked "keep" is sent either way. */
+  syncReplays: z.boolean().default(false),
   /** Upload saved replays to ballchasing (only with an API key). */
   ballchasingUpload: z.boolean().default(true),
   /** Which kinds of match upload, who can see them and the group they join. */

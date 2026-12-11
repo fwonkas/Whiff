@@ -240,6 +240,16 @@ export function useTestSync() {
   return useMutation({ mutationFn: (v: { url?: string; token?: string }) => api.testSync(v.url, v.token).catch(refusal) });
 }
 
+/** Ticks or unticks "Keep replay on server" for a match. */
+export function useKeepReplay() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { guid: string; keep: boolean }) => api.keepReplay(v.guid, v.keep),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.all, predicate: (q) => q.queryKey[1] !== "sync" }),
+  });
+}
+
 export function useSyncNow() {
   const api = useApi();
   const qc = useQueryClient();

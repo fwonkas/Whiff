@@ -45,6 +45,8 @@ export interface SyncHello {
   sessions: number;
   /** The newest sequence number of the edits log; a desktop that remembers a higher one starts over. */
   fieldSeq?: number;
+  /** Bytes the service holds for this user. */
+  storage?: { recordingsBytes: number; replaysBytes: number };
 }
 
 const ARRAYS = ["players", "goals", "touches", "crossbarHits", "statEvents", "trainingAttempts", "carSummaries", "replayFrames", "boostPickups"] as const;
@@ -124,6 +126,10 @@ export interface SyncStatus {
   firstPush?: { done: number; total: number };
   /** While recordings are being backed up: files sent of files to send. */
   recordings?: { done: number; total: number };
+  /** What the service holds for this user, as of the last round. */
+  storage?: { recordingsBytes: number; replaysBytes: number };
+  /** While replays are being sent. */
+  replays?: { done: number; total: number };
 }
 export type SyncTestResponse = { ok: true; username: string; sessions: number } | { ok: false; reason: string };
 
@@ -167,4 +173,17 @@ export interface RecordingInfo {
 }
 export interface RecordingList {
   recordings: RecordingInfo[];
+}
+
+/** A saved replay's id: the file is `<id>.replay`. */
+export const REPLAY_FILE_ID = /^[0-9A-F]{32}$/;
+/** The largest replay the service accepts (they are a few MB; long overtimes reach about 20). */
+export const MAX_REPLAY_BYTES = 256 * 1024 * 1024;
+export interface ReplayFileInfo {
+  replayId: string;
+  size: number;
+  sha256: string;
+}
+export interface ReplayFileList {
+  replays: ReplayFileInfo[];
 }

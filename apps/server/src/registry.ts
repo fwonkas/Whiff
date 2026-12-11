@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { createApi, StatsDb, StatsService } from "@rl/collector";
 import type { ReplayAnalysisResponse, SettingsResponse } from "@rl/api-contract";
+import { applyKeep } from "./keep.ts";
 import { ensureSyncTables } from "./sync.ts";
 
 /** One user's data: their own database, and the API over it. Nothing here is shared between users. */
@@ -54,10 +55,16 @@ export class UserRegistry {
       const dir = this.dirOf(userId);
       const db = new StatsDb(join(dir, "whiff.db"));
       db.fields.device = "web";
-      const service = new StatsService(db, { replayDirs: [join(dir, "replays")] });
-      const api = createApi({ service, gameConnected: () => false, settings: () => SERVER_SETTINGS, analysis: (id) => analysisFor(service, db, id) });
+      const service = new StatsService(db, { replayDirs: [join(dir, "replays")], hostedReplays: true });
+      const api = createApi({ service, gameConnected: () => false, settings: () => SERVER_SETTINGS, analysis: (id) => analysisFor(service, db, id),
+        replayKeep: (guid, keep) => {
+          db.setKeepOnService(guid, keep);
+          applyKeep(u!, guid, keep);
+        },
+      });
       this.open.set(userId, (u = { dir, db, service, api }));
       ensureSyncTables(u);
+      db.onRemoteKeep = (guid, keep) => applyKeep(u!, guid, keep);
       service.onChange(() => this.listeners.forEach((fn) => fn(userId)));
       void service.warm();
     }

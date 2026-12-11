@@ -125,6 +125,7 @@ export function configView(
     ballchasingTokenSet: typeof file.ballchasingToken === "string" && file.ballchasingToken.trim() !== "",
     syncUrl: typeof file.syncUrl === "string" && file.syncUrl.trim() !== "" ? file.syncUrl : null,
     syncRecordings: cfg.syncRecordings,
+    syncReplays: cfg.syncReplays,
     syncTokenSet: typeof file.syncToken === "string" && file.syncToken.trim() !== "",
     shortcuts: shortcuts
       ? (Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a, shortcuts.configured[a] ?? null])) as Record<ShortcutAction, string | null>)

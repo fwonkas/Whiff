@@ -164,7 +164,12 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
   if (casualDropped) log(`removed ${casualDropped} casual match(es) rebuilt from replays (casual matches are off)`);
   let replayDirs = opts.replayDirs ?? [];
   let matchHistoryWarn = opts.matchHistoryWarn;
-  const service = new StatsService(db, { practiceGameSpeed: opts.practiceGameSpeed, replayDirs, matchHistoryWarn });
+  const service = new StatsService(db, {
+    practiceGameSpeed: opts.practiceGameSpeed,
+    replayDirs,
+    matchHistoryWarn,
+    serviceReplays: () => (opts.settingsFile && loadConfig(opts.settingsFile).syncUrl ? db.serviceReplays() : null),
+  });
   // One raw log per game launch (each connection to the game), named for when it connected.
   const rawFor = (at: number) => new RawLogWriter(join(opts.rawDir, `${new Date(at).toISOString().replace(/[:.]/g, "-").slice(0, 19)}.ndjson`));
   let raw = rawFor(Date.now());
@@ -366,6 +371,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     }
     if (p.syncUrl !== undefined || p.syncToken !== undefined) syncAgent?.settingsChanged();
     if (p.syncRecordings) syncAgent?.recordingsChanged();
+    if (p.syncReplays !== undefined) syncAgent?.replaysChanged();
     if (p.ballchasingUpload !== undefined) uploadOn = cfg.ballchasingUpload;
     if (p.ballchasingUploads !== undefined) uploadRules = cfg.ballchasingUploads;
     if (p.ballchasingToken !== undefined || p.ballchasingUpload !== undefined || p.ballchasingUploads !== undefined || p.replayDirs !== undefined) {
@@ -435,8 +441,13 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
           return c.syncUrl && c.syncToken ? { url: c.syncUrl, token: c.syncToken } : null;
         },
         knownTeammates: () => loadConfig(settingsPath).knownTeammates.map((t) => t.primaryId),
+        replays: () => ({ saved: listSavedReplays(replayDirs), all: loadConfig(settingsPath).syncReplays }),
         recordings: () => ({ dir: opts.rawDir, enabled: loadConfig(settingsPath).syncRecordings }),
-        onRemoteChange: () => service.invalidateAll(),
+        onReplaysChanged: () => service.invalidateReplayStatus(),
+        onRemoteChange: () => {
+          service.invalidateAll();
+          syncAgent?.replaysChanged();
+        },
         log: (m) => log(m),
       })
     : null;
@@ -447,6 +458,15 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       void patchSettings({ knownTeammates: ids.map((primaryId) => ({ primaryId, name: names.get(primaryId) })) });
     };
   const app = createApi({
+    replayKeep:
+      syncAgent && settingsPath
+        ? (guid, keep) => {
+            db.setKeepOnService(guid, keep);
+            service.invalidateReplayStatus();
+            syncAgent.editsChanged();
+            syncAgent.replaysChanged();
+          }
+        : undefined,
     sync:
       syncAgent && settingsPath
         ? {
@@ -597,6 +617,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     if (folders !== replayFolders) {
       replayFolders = folders;
       service.invalidateReplayStatus();
+      syncAgent?.replaysChanged();
     }
   }, DATA_VERSION_POLL_MS);
 
@@ -876,7 +897,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
           goalsAgainst: m.goalsAgainst,
           mvp: m.mvp === true,
           source: m.source === "replay" ? "replay" : "live",
-          ...(status.get(m.id) ?? { state: "missing", replayId: null, played: false, history: null, notOnBallchasing: false }),
+          ...(status.get(m.id) ?? { state: "missing", replayId: null, played: false, history: null, notOnBallchasing: false, onService: null, keep: null }),
         }),
       );
       const plan = backfillPlan();

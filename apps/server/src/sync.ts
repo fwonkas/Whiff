@@ -17,6 +17,7 @@ import {
 } from "@rl/api-contract";
 import type { Session } from "@rl/domain";
 import { BodyTooLarge, readJsonBody } from "./body.ts";
+import { ensureReplayTables, mountReplayRoutes, storageUsed } from "./replays.ts";
 import { ensureRecordingTables, mountRecordingRoutes } from "./recordings.ts";
 import type { UserData } from "./registry.ts";
 import type { UserRow } from "./serverdb.ts";
@@ -30,6 +31,7 @@ export type SyncEnv = { Variables: { user: UserRow } };
 /** The table that remembers what each pushed session looked like, so an unchanged one isn't sent again. */
 export function ensureSyncTables(data: UserData): void {
   ensureRecordingTables(data);
+  ensureReplayTables(data);
   data.db.db.exec("CREATE TABLE IF NOT EXISTS sync_sessions (id TEXT PRIMARY KEY, hash TEXT NOT NULL, received_at INTEGER NOT NULL)");
 }
 
@@ -56,7 +58,7 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
   app.get("/hello", (c) => {
     const user = c.get("user");
     const data = dataFor(user.id);
-    return c.json({ schemaVersion: SYNC_SCHEMA_VERSION, username: user.username, sessions: data.db.countSessions(), fieldSeq: data.db.fields.lastSeq() } satisfies SyncHello);
+    return c.json({ schemaVersion: SYNC_SCHEMA_VERSION, username: user.username, sessions: data.db.countSessions(), fieldSeq: data.db.fields.lastSeq(), storage: storageUsed(data) } satisfies SyncHello);
   });
 
   app.get("/sessions", (c) => {
@@ -130,6 +132,7 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
   });
 
   mountRecordingRoutes(app, dataFor, now);
+  mountReplayRoutes(app, dataFor, now);
 
   // Notes, tags, stars and the rest of what a person edits go both ways.
   app.post("/edits", async (c) => {

@@ -90,7 +90,15 @@ export class StatsService {
 
   constructor(
     readonly db: StatsDb,
-    private readonly options: { practiceGameSpeed?: number | null; replayDirs?: string[]; matchHistoryWarn?: number } = {},
+    private readonly options: {
+      practiceGameSpeed?: number | null;
+      replayDirs?: string[];
+      matchHistoryWarn?: number;
+      /** This is a Whiff service: the replay files it lists are on the service. */
+      hostedReplays?: boolean;
+      /** The desktop app's view of the replay files the service holds; null when no service is set up. */
+      serviceReplays?: () => ReadonlyMap<string, number> | null;
+    } = {},
   ) {}
 
   /**
@@ -98,7 +106,15 @@ export class StatsService {
    * changes the match it belongs to (enriched, or rebuilt from the replay).
    */
   /** Settings changed: the practice speed fallback or the replay folders. Cached results are dropped. */
-  configure(options: { practiceGameSpeed?: number | null; replayDirs?: string[]; matchHistoryWarn?: number }): void {
+  configure(options: {
+      practiceGameSpeed?: number | null;
+      replayDirs?: string[];
+      matchHistoryWarn?: number;
+      /** This is a Whiff service: the replay files it lists are on the service. */
+      hostedReplays?: boolean;
+      /** The desktop app's view of the replay files the service holds; null when no service is set up. */
+      serviceReplays?: () => ReadonlyMap<string, number> | null;
+    }): void {
     Object.assign(this.options, options);
     this.invalidateAll();
   }
@@ -156,6 +172,8 @@ export class StatsService {
     const fast = this.db.fastPlaybackGuids();
     const live = this.db.liveMatchGuids();
     const noUpload = this.db.notOnBallchasing();
+    const held = this.options.serviceReplays?.();
+    const serviceFiles = held ? Object.fromEntries(held) : null;
     const dayMs = 86_400_000;
     const online = this.db.liveOnlineMatches();
     const history = online
@@ -176,6 +194,9 @@ export class StatsService {
         playedFast: fast.has(guid) && !live.has(guid),
         history: state === "in-history" && pos ? { position: pos.i, daysLeft: Math.max(0, Math.ceil(MATCH_HISTORY_DAYS - (now - pos.endedAt) / dayMs)), atRisk: risk.has(id) } : null,
         notOnBallchasing: noUpload.has(guid),
+        onService: this.options.hostedReplays ? !!file : serviceFiles ? (file ?? played.get(guid) ?? "").toUpperCase() in serviceFiles : null,
+        keep: this.db.keepOnService(guid) ?? null,
+        matchGuid: guid,
       });
     }
     this.replayCache = { at: now, byId };
@@ -317,7 +338,7 @@ export class StatsService {
       me: me ? { ...me.stats, team: me.team } : null,
       touchShare: m?.touchShare ?? null,
       mvp: wasMvp(s),
-      replay: s.kind === "match" ? (this.replayStatus().get(s.id) ?? { state: "missing", replayId: null, played: false, history: null, notOnBallchasing: false }) : null,
+      replay: s.kind === "match" ? (this.replayStatus().get(s.id) ?? { state: "missing", replayId: null, played: false, history: null, notOnBallchasing: false, onService: null, keep: null }) : null,
       teammates: s.players.filter((p) => p.isKnownTeammate && !p.isMe && p.team === s.myTeam).map((p) => p.name),
       tags: this.db.tagsFor(id),
       pack: this.pack(row.pack_code),

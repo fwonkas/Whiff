@@ -693,6 +693,12 @@ function NotificationsPanel({ config, save }: PanelProps) {
   );
 }
 
+function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
 function describeSync(s: SyncStatus): string {
   const queued = s.queued ? ` ${s.queued} ${s.queued === 1 ? "edit is" : "edits are"} waiting to be sent.` : "";
   switch (s.state) {
@@ -703,7 +709,7 @@ function describeSync(s: SyncStatus): string {
     case "error":
       return `Couldn’t sync: ${s.error}.${queued} It tries again by itself.`;
     case "idle":
-      return `${s.recordings ? `Backing up recordings: ${s.recordings.done} of ${s.recordings.total}. ` : ""}Up to date${s.username ? ` as ${s.username}` : ""}${s.lastSyncAt ? `, ${new Date(s.lastSyncAt).toLocaleTimeString()}` : ""}.${queued}`;
+      return `${s.recordings ? `Backing up recordings: ${s.recordings.done} of ${s.recordings.total}. ` : ""}${s.replays ? `Sending replays: ${s.replays.done} of ${s.replays.total}. ` : ""}Up to date${s.username ? ` as ${s.username}` : ""}${s.lastSyncAt ? `, ${new Date(s.lastSyncAt).toLocaleTimeString()}` : ""}.${queued}`;
   }
 }
 
@@ -722,7 +728,7 @@ function ServicePanel({ config, save }: PanelProps) {
         <>
           Keep your matches, notes, tags and stars in step with your own Whiff service, so you can see them from anywhere. Create a token on the service’s Devices page.{" "}
           <HelpTip about="syncing">
-            Matches go up to the service; notes, tags, stars and known teammates go both ways, and the latest edit wins (the other one is kept). Deleting a match stays in this app. Your recordings and replays stay on this PC.
+            Matches go up to the service; notes, tags, stars and known teammates go both ways, and the latest edit wins (the other one is kept). Deleting a match stays in this app. Your recordings and replays stay on this PC; the service can keep copies.
           </HelpTip>
         </>
       }
@@ -757,6 +763,15 @@ function ServicePanel({ config, save }: PanelProps) {
       <p className={`muted ${styles.hint}`}>
         The raw recordings stay on this PC too; the service keeps a copy you can restore from. Only finished recordings go up, one at a time in the background.
       </p>
+      <Toggle id={`${id}-replays`} checked={config.syncReplays} onChange={(v) => save({ syncReplays: v })} label="Send all my saved replays to the service" />
+      <p className={`muted ${styles.hint}`}>
+        Off by default: replay files are large (often 5 to 30 MB). Whatever this says, you can tick “Keep replay on server” on a single match, or untick it to keep one off.
+      </p>
+      {status.data?.storage && (
+        <p className={`muted ${styles.hint}`}>
+          On the service: {formatBytes(status.data.storage.recordingsBytes)} of recordings, {formatBytes(status.data.storage.replaysBytes)} of replays.
+        </p>
+      )}
       <div className={styles.actions}>
         <Button onClick={() => test.mutate({ token: token.trim() || undefined })} disabled={test.isPending || (!config.syncUrl && !on)}>
           {test.isPending ? "Checking…" : "Test connection"}

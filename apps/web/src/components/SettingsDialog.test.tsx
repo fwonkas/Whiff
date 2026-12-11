@@ -43,6 +43,7 @@ const config: ConfigResponse = {
   syncUrl: null,
   syncTokenSet: false,
   syncRecordings: true,
+  syncReplays: false,
   shortcuts: { backfill: "CommandOrControl+Alt+B", pause: "CommandOrControl+Alt+P", dashboard: "CommandOrControl+Alt+D", replayAgain: "CommandOrControl+Alt+R", starReplay: "CommandOrControl+Alt+S" },
   shortcutsUnavailable: [],
   notifications: { launch: true, replays: true, matchHistory: true, recording: true, stars: true },

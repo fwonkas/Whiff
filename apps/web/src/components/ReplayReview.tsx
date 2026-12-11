@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import type { ReviewMoment, SessionReplay } from "@rl/api-contract";
 import { ReplayAction } from "./ReplayAction.tsx";
+import { ReplayKeep } from "./ReplayKeep.tsx";
 import { LAUNCHING_TEXT, useWatchControls } from "../lib/replay-controls.ts";
 import {
   useFetchReplayFromBallchasing,
@@ -61,10 +62,10 @@ export function ReplayReview({
   const leadId = useId();
   const cameraId = useId();
 
-  if (isPending) return <Card action={action} status={replayState}>Loading…</Card>;
+  if (isPending) return <Card action={action} status={replayState} replay={listed}>Loading…</Card>;
   if (isError)
     return (
-      <Card action={action} status={replayState}>
+      <Card action={action} status={replayState} replay={listed}>
         Couldn’t load the replay review: {error.message}
       </Card>
     );
@@ -74,7 +75,7 @@ export function ReplayReview({
   const shown = onlyAgainst ? against : moments;
 
   if (!moments.length)
-    return <Card action={action} status={replayState}>No goals in this match.</Card>;
+    return <Card action={action} status={replayState} replay={listed}>No goals in this match.</Card>;
 
   const canWatch = !!replay?.saved && controlsShown;
   const watch = (m: ReviewMoment) => {
@@ -107,7 +108,7 @@ export function ReplayReview({
           : "";
 
   return (
-    <Card action={action} status={replayState}>
+    <Card action={action} status={replayState} replay={listed}>
       <div className={styles.controls}>
         <div className={styles.toggle} role="group" aria-label="Which goals">
           <button
@@ -260,10 +261,12 @@ function Card({
   children,
   action,
   status,
+  replay,
 }: {
   children: ReactNode;
   action: ReactNode;
   status: string | null;
+  replay: SessionReplay | null;
 }) {
   return (
     <section
@@ -277,6 +280,7 @@ function Card({
         {action}
       </div>
       {status && <p className={`muted ${styles.status}`}>{status}</p>}
+      <ReplayKeep replay={replay} />
       {children}
     </section>
   );

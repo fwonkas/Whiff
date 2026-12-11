@@ -141,7 +141,7 @@ describe("who may call what", () => {
   });
 
   it("says who the token is for and which schema the service speaks", async () => {
-    expect(await asJson(await call("/sync/hello", { headers: bearer(alice.sync.token) }))).toEqual({ schemaVersion: SYNC_SCHEMA_VERSION, username: "alice", sessions: 0, fieldSeq: 0 });
+    expect(await asJson(await call("/sync/hello", { headers: bearer(alice.sync.token) }))).toEqual({ schemaVersion: SYNC_SCHEMA_VERSION, username: "alice", sessions: 0, fieldSeq: 0, storage: { recordingsBytes: 0, replaysBytes: 0 } });
   });
 });
 
@@ -171,7 +171,9 @@ describe("pushing a desktop database", () => {
     const here = new StatsService(source);
     const theirs = await asJson<SessionsResponse>(await call("/api/sessions?limit=100", { headers: bearer(alice.api.token) }));
     expect(theirs.items.length).toBeGreaterThan(5);
-    expect(theirs.items).toEqual(JSON.parse(JSON.stringify(here.sessions({ limit: 100 } as never).items)));
+    // The service knows whether a replay file is on it (false); a source with no service says null.
+    const unhosted = (items: { replay?: object | null }[]) => items.map((i) => ({ ...i, replay: i.replay ? { ...i.replay, onService: null } : i.replay }));
+    expect(unhosted(theirs.items)).toEqual(unhosted(JSON.parse(JSON.stringify(here.sessions({ limit: 100 } as never).items))));
     expect(await asJson<SummaryResponse>(await call("/api/summary", { headers: bearer(alice.api.token) }))).toEqual(JSON.parse(JSON.stringify(here.summary({} as never))));
   });
 

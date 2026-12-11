@@ -1,7 +1,9 @@
 import { ApiError, createSyncClient, SYNC_SCHEMA_VERSION, type SyncClient, type SyncStatus, type SyncTestResponse } from "@rl/api-contract";
 import type { StatsDb } from "./db.ts";
 import { pushGameData } from "./sync-push.ts";
+import type { SavedReplay } from "./replay-files.ts";
 import { pushRecordings } from "./sync-recordings.ts";
+import { syncReplays } from "./sync-replays.ts";
 
 export type { SyncStatus } from "@rl/api-contract";
 
@@ -20,6 +22,10 @@ export interface SyncAgentOptions {
   knownTeammates?: () => string[];
   /** The folder of raw recordings to back up; null (or `enabled: false`) leaves them alone. */
   recordings?: () => { dir: string; enabled: boolean } | null;
+  /** The saved replays on this PC, and whether to send them all (the switch); a match marked "keep" is sent either way. */
+  replays?: () => { saved: SavedReplay[]; all: boolean } | null;
+  /** What the service holds of the replays changed: refresh the status the dashboard shows. */
+  onReplaysChanged?: () => void;
   /** Edits from the service were written: refresh what the app shows. */
   onRemoteChange?: () => void;
   fetch?: typeof fetch;
@@ -54,6 +60,8 @@ export class SyncAgent {
   private server: string | null = null;
   private listening = false;
   private recordingsDirty = true;
+  private replaysDirty = true;
+  private sendingReplays = false;
   private uploading = false;
   private stopped = true;
   /** stop() was called: transfers in flight end between files. (An agent used only through syncNow never starts.) */
@@ -105,6 +113,7 @@ export class SyncAgent {
     this.failures = 0;
     this.dataDirty = true;
     this.recordingsDirty = true;
+    this.replaysDirty = true;
     if (!this.stopped) this.schedule(0);
   }
 
@@ -116,6 +125,12 @@ export class SyncAgent {
   /** A recording was finished (or the setting was switched on): back it up soon. */
   recordingsChanged(): void {
     this.recordingsDirty = true;
+    if (!this.stopped) this.schedule(DATA_DELAY);
+  }
+
+  /** A replay was saved, or the choice of which to keep changed: look again soon. */
+  replaysChanged(): void {
+    this.replaysDirty = true;
     if (!this.stopped) this.schedule(DATA_DELAY);
   }
 
@@ -213,6 +228,7 @@ export class SyncAgent {
       const client = createSyncClient(settings.url, settings.token, this.opts.fetch);
       await this.sync(client, settings);
       void this.backUpRecordings(client);
+      void this.sendReplays(client);
       this.failures = 0;
       this.set({ state: "idle", error: undefined, lastSyncAt: this.now(), firstPush: undefined });
     } catch (e) {
@@ -226,6 +242,39 @@ export class SyncAgent {
         this.again = false;
         this.schedule(0);
       }
+    }
+  }
+
+  /** In the background like the recordings: refreshes what the service holds, then sends the replays it should have. */
+  private async sendReplays(client: SyncClient): Promise<void> {
+    const where = this.opts.replays?.();
+    if (!where || this.sendingReplays || !this.replaysDirty) return;
+    this.sendingReplays = true;
+    this.replaysDirty = false;
+    try {
+      const report = await syncReplays({
+        db: this.db,
+        client,
+        saved: where.saved,
+        all: where.all,
+        log: this.log,
+        progress: (done, total) => this.set({ replays: total ? { done, total } : undefined }),
+        cancelled: () => this.cancelled,
+      });
+      if (report.sent) {
+        this.log(`sync: sent ${report.sent} replay${report.sent === 1 ? "" : "s"}`);
+      }
+      if (report.failed.length) {
+        this.log(`sync: ${report.failed.length} replay(s) didn't go up (${report.failed[0]!.reason}); trying again later`);
+        this.replaysDirty = true;
+      }
+    } catch (e) {
+      this.replaysDirty = true;
+      this.log(`sync: replays: ${describeError(e)}`);
+    } finally {
+      this.sendingReplays = false;
+      this.set({ replays: undefined });
+      this.opts.onReplaysChanged?.(); // what the service holds may have changed
     }
   }
 
@@ -264,7 +313,7 @@ export class SyncAgent {
       throw new Error(`the service speaks sync version ${hello.schemaVersion} and this app ${SYNC_SCHEMA_VERSION}: update whichever is older`);
     const server = `${settings.url.replace(/\/+$/, "")}|${hello.username}`;
     this.server = server;
-    this.set({ username: hello.username });
+    this.set({ username: hello.username, storage: hello.storage });
 
     // The first time with this service: everything goes up, and what I've already edited is given its first versions.
     const firstKey = `first:${server}`;

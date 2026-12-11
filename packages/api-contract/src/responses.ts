@@ -362,6 +362,12 @@ export interface SessionReplay {
   history: { position: number; daysLeft: number; atRisk: boolean } | null;
   /** Ballchasing was asked and doesn't have it among my uploads. */
   notOnBallchasing: boolean;
+  /** The replay file is on the Whiff service. Null when no service is set up. */
+  onService?: boolean | null;
+  /** The match's GUID, which "Keep replay on server" is keyed by. */
+  matchGuid?: string | null;
+  /** My choice for "Keep replay on server": true or false once I've chosen, null before. */
+  keep?: boolean | null;
 }
 
 export interface ReplayMatchItem extends SessionReplay {

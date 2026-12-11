@@ -173,6 +173,7 @@ export const ConfigPatch = z
     /** A device token from the service's Devices page; null removes it. Never sent back. */
     syncToken: z.string().trim().min(1).max(200).nullable(),
     syncRecordings: z.boolean(),
+    syncReplays: z.boolean(),
     /** Upload saved replays (only does anything with a key), by kind of match. */
     ballchasingUpload: z.boolean(),
     ballchasingUploads: z.object({ ranked: RulePatch, casual: RulePatch, tournament: RulePatch, private: RulePatch }).partial().strict(),
@@ -224,6 +225,7 @@ export interface ConfigResponse {
   syncUrl: string | null;
   syncTokenSet: boolean;
   syncRecordings: boolean;
+  syncReplays: boolean;
   ballchasingUpload: boolean;
   ballchasingUploads: UploadRules;
   shortcuts: Record<ShortcutAction, string | null> | null;

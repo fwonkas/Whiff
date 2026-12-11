@@ -8,6 +8,7 @@ import { ingestRecording, pushRecordings, restoreRecordings, StatsDb, SyncAgent 
 import { createSyncClient } from "@rl/api-contract";
 import type { CreatedDevice, SessionsResponse } from "@rl/api-contract";
 import { fixture, ME } from "../../collector/test/fixtures.ts";
+import { HeaderWriter } from "../../collector/test/replay-header-writer.ts";
 import { createServerApp, type ServerApp } from "../src/app.ts";
 import type { ServerConfig } from "../src/config.ts";
 import { Devices } from "../src/devices.ts";
@@ -75,6 +76,7 @@ afterAll(() => {
 
 const asApi = async <T>(path: string) => (await (await call(path, { headers: { authorization: `Bearer ${apiToken.token}` } })).json()) as T;
 const serverDb = () => registry.get(aliceId).db;
+const client = () => createSyncClient(BASE, sync.token, fetchTo);
 
 describe("SyncAgent against a real service", () => {
   it("first sync sends the matches and what was already edited on the PC", async () => {
@@ -156,7 +158,6 @@ describe("recordings backup", () => {
   const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
   const put = (name: string, bytes: Uint8Array, hash = sha(bytes)) =>
     call(`/sync/recordings/${name}`, { method: "PUT", headers: { authorization: `Bearer ${sync.token}`, "content-type": "application/gzip", "x-whiff-sha256": hash }, body: bytes as Uint8Array<ArrayBuffer> });
-  const client = () => createSyncClient(BASE, sync.token, fetchTo);
   const make = (dirPath: string, name: string, text: string) => {
     mkdirSync(dirPath, { recursive: true });
     writeFileSync(join(dirPath, name), gzipSync(text));
@@ -212,5 +213,91 @@ describe("recordings backup", () => {
     a.recordingsChanged();
     await a.syncNow();
     await expect.poll(async () => (await client().recordings()).recordings.map((r) => r.name), { timeout: 5_000 }).toContain("2026-12-05T10-00-00.ndjson.gz");
+  });
+});
+
+describe("replays on the service", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  /** A file with a real replay header (invented values) for the match with this GUID. */
+  const replayFile = (guid: string, frames = 5210) => {
+    const body = new HeaderWriter()
+      .u32(868).u32(34).u32(12)
+      .str("TAGame.Replay_Soccar_TA")
+      .prop("NumFrames", "IntProperty", (w) => w.u32(frames))
+      .prop("MatchGUID", "StrProperty", (w) => w.str(guid))
+      .prop("Date", "StrProperty", (w) => w.str("2026-11-02 06-39-12"))
+      .prop("MatchType", "NameProperty", (w) => w.str("Online"))
+      .str("None")
+      .bytes();
+    // The file starts with the header's size and CRC, then the header.
+    const out = new Uint8Array(8 + body.length + 16);
+    new DataView(out.buffer).setUint32(0, body.length, true);
+    out.set(body, 8);
+    return out;
+  };
+  const putReplay = (id: string, bytes: Uint8Array, hash = sha(bytes)) =>
+    call(`/sync/replays/${id}`, { method: "PUT", headers: { authorization: `Bearer ${sync.token}`, "x-whiff-sha256": hash }, body: bytes as Uint8Array<ArrayBuffer> });
+  const guids = () => [...pc.matchGuids()];
+
+  it("takes a replay once, and refuses what isn't a replay, a wrong checksum or a different file under the same id", async () => {
+    const [, guid] = guids()[0]!;
+    const id = "A1".repeat(16);
+    const bytes = replayFile(guid);
+    expect(await (await putReplay(id, bytes)).json()).toEqual({ saved: true });
+    expect(await (await putReplay(id, bytes)).json()).toEqual({ saved: false });
+    expect((await putReplay(id, replayFile(guid, 99))).status).toBe(409);
+    expect((await putReplay("B2".repeat(16), bytes, "0".repeat(64))).status).toBe(400);
+    expect((await putReplay("C3".repeat(16), new Uint8Array([1, 2, 3, 4]))).status).toBe(400);
+    expect((await putReplay("not-an-id", bytes)).status).toBe(400);
+    expect(existsSync(join(registry.dirOf(aliceId), "replays", `${"B2".repeat(16)}.replay`))).toBe(false);
+    // The service's replay status for that match now says the file is there.
+    const mine = [...serverDb().matchGuids()].find(([, g]) => g === guid)![0];
+    expect(registry.get(aliceId).service.replayStatus().get(mine)).toMatchObject({ state: "saved", replayId: id, onService: true });
+  });
+
+  it("sends the replays a match is marked to keep, or all of them with the switch on, and drops the copy when unticked", async () => {
+    const [[idA, guidA], [idB, guidB]] = guids() as [[string, string], [string, string]];
+    const folder = join(dir, "game-replays");
+    mkdirSync(folder, { recursive: true });
+    const fileA = "D4".repeat(16);
+    const fileB = "E5".repeat(16);
+    writeFileSync(join(folder, `${fileA}.replay`), replayFile(guidA, 111));
+    writeFileSync(join(folder, `${fileB}.replay`), replayFile(guidB, 222));
+    const { listSavedReplays } = await import("@rl/collector");
+    let all = false;
+    const a = new SyncAgent({ db: pc, settings: () => ({ url: BASE, token: sync.token }), fetch: fetchTo, replays: () => ({ saved: listSavedReplays([folder]), all }) });
+    const onServer = async () => (await client().replays()).replays.map((r) => r.replayId);
+
+    await a.syncNow();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await onServer()).not.toContain(fileA);
+    expect(await onServer()).not.toContain(fileB);
+
+    // Ticked on the desktop: that one goes up.
+    pc.setKeepOnService(guidA, true);
+    a.replaysChanged();
+    await a.syncNow();
+    await expect.poll(onServer, { timeout: 5_000 }).toContain(fileA);
+    expect(await onServer()).not.toContain(fileB);
+    expect(pc.serviceReplays().get(fileA)).toBeGreaterThan(0);
+
+    // The switch: everything nobody has decided about.
+    all = true;
+    a.replaysChanged();
+    await a.syncNow();
+    await expect.poll(onServer, { timeout: 5_000 }).toContain(fileB);
+
+    // Unticked in the browser: the service drops its copy, and the PC doesn't send it again even with the switch on.
+    const r = await web(`/api/replays/${guidB}/keep`, "POST", { keep: false });
+    expect(r.status).toBe(200);
+    expect(await onServer()).not.toContain(fileB);
+    await a.syncNow();
+    a.replaysChanged();
+    await a.syncNow();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pc.keepOnService(guidB)).toBe(false);
+    expect(await onServer()).not.toContain(fileB);
+    expect(await onServer()).toContain(fileA);
+    expect(idA).not.toBe(idB);
   });
 });

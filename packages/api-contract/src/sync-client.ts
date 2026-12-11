@@ -5,6 +5,7 @@ import {
   type DeletedBody,
   type FieldChangesResponse,
   type RecordingList,
+  type ReplayFileList,
   type FieldEditsBody,
   type FieldEditsResult,
   type ReplayAnalysisBody,
@@ -59,6 +60,18 @@ export function createSyncClient(baseUrl: string, token: string, fetchImpl: type
       const res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/sync/recordings/${encodeURIComponent(name)}`, {
         method: "PUT",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/gzip", "x-whiff-sha256": sha256 },
+        body: bytes,
+      });
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
+      return (await res.json()) as SyncSaved;
+    },
+    /** The replay files the service holds (id, size, checksum). */
+    replays: () => request<ReplayFileList>("GET", "/replays"),
+    /** Puts a saved replay on the service. The same id and checksum again changes nothing. */
+    putReplay: async (replayId: string, bytes: Uint8Array<ArrayBuffer>, sha256: string): Promise<SyncSaved> => {
+      const res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/sync/replays/${encodeURIComponent(replayId)}`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream", "x-whiff-sha256": sha256 },
         body: bytes,
       });
       if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);

@@ -249,6 +249,9 @@ export class StatsDb {
   /** What to do with known teammates arriving from the service; the desktop app also updates its settings. */
   onRemoteTeammates: ((primaryIds: string[]) => void) | null = null;
 
+  /** "Keep replay on server" changed on the other side (replay id of a match's GUID, and the new choice). */
+  onRemoteKeep: ((matchGuid: string, keep: boolean) => void) | null = null;
+
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -1108,6 +1111,35 @@ export class StatsDb {
     return this.tagsFor(id);
   }
 
+  /** The choice of keeping a match's replay on the service: undefined until someone has chosen. */
+  keepOnService(matchGuid: string): boolean | undefined {
+    const v = this.fields.current(`replay:${matchGuid.toUpperCase()}:keep`)?.value;
+    return typeof v === "boolean" ? v : undefined;
+  }
+
+  setKeepOnService(matchGuid: string, keep: boolean): void {
+    this.fields.edit(`replay:${matchGuid.toUpperCase()}:keep`, keep);
+  }
+
+  /** Remembers which replay files the service holds (desktop side), replacing the last list. */
+  setServiceReplays(files: readonly { replayId: string; size: number }[]): void {
+    this.db.exec("BEGIN");
+    try {
+      this.db.exec("DELETE FROM service_replays");
+      const add = this.db.prepare("INSERT OR REPLACE INTO service_replays (replay_id, size) VALUES (?, ?)");
+      for (const f of files) add.run(f.replayId.toUpperCase(), f.size);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  /** Replay ids the service held at the last sync, with their sizes. */
+  serviceReplays(): Map<string, number> {
+    return new Map((this.db.prepare("SELECT replay_id, size FROM service_replays").all() as { replay_id: string; size: number }[]).map((r) => [r.replay_id, r.size]));
+  }
+
   // --- fields from a Whiff service --------------------------------------------
 
   /**
@@ -1142,6 +1174,11 @@ export class StatsDb {
         else if (field === "left") this.writeLeftSettled(id, value === true);
       } else if (field === "note") this.writePlayerNote(id, typeof value === "string" ? value : null);
       else if (field === "tags") this.writePlayerTags(id, asStrings(value));
+      return;
+    }
+    const keep = key.match(/^replay:([0-9A-Fa-f-]+):keep$/);
+    if (keep) {
+      this.onRemoteKeep?.(keep[1]!.toUpperCase(), value === true);
       return;
     }
     if (key.startsWith("pack:")) {

@@ -21,6 +21,8 @@ export * from "./replay-remote.ts";
 export * from "./service.ts";
 export * from "./api.ts";
 export * from "./fields.ts";
+export { readReplayHeader, parseReplayHeader, replaySummary } from "./replay-header.ts";
 export * from "./sync-push.ts";
 export * from "./sync-agent.ts";
 export * from "./sync-recordings.ts";
+export * from "./sync-replays.ts";

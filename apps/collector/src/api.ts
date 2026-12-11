@@ -33,6 +33,8 @@ export interface ApiOptions {
     setBackfillQuit(on: boolean): void;
     fetchFromBallchasing(): ReplayActionResponse;
   };
+  /** Ticks or unticks "Keep replay on server" for a match (by its GUID). Absent when there is no service to keep it on. */
+  replayKeep?: (matchGuid: string, keep: boolean) => void;
   /** Sync with a Whiff service (desktop app). */
   sync?: {
     status(): SyncStatus;
@@ -85,7 +87,7 @@ function sameOrigin(c: Context): boolean {
 const invalid = (c: Context, error: z.ZodError) => c.json({ error: "invalid request", details: z.flattenError(error) }, 400);
 
 /** The read API, plus the two small writes (pack tags and notes). */
-export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, config, replays, analysis, sync }: ApiOptions) {
+export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, config, replays, analysis, sync, replayKeep }: ApiOptions) {
   const app = new Hono();
 
   app.use("/api/*", async (c, next) => {
@@ -152,6 +154,15 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     const body = z.object({ token: z.string().trim().min(1).optional() }).safeParse((await c.req.json().catch(() => ({}))) ?? {});
     if (!body.success) return invalid(c, body.error);
     return c.json(await config.testBallchasing(body.data.token));
+  });
+  app.post("/api/replays/:guid/keep", async (c) => {
+    if (!replayKeep) return c.json({ error: "there is no Whiff service to keep replays on" }, 503);
+    const guid = c.req.param("guid");
+    if (!/^[0-9A-Fa-f]{32}$/.test(guid)) return c.json({ error: "not a match GUID" }, 400);
+    const body = z.object({ keep: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalid(c, body.error);
+    replayKeep(guid.toUpperCase(), body.data.keep);
+    return c.json({ ok: true });
   });
   app.get("/api/sync/status", (c) => (sync ? c.json(sync.status()) : c.json({ error: "sync is set up in the desktop app" }, 503)));
   app.post("/api/sync/test", async (c) => {
