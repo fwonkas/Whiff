@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS field_history (
 CREATE INDEX IF NOT EXISTS field_history_key ON field_history(key);
 CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- The replay files the service held at the last sync (desktop side): which replays are backed up there.
-CREATE TABLE IF NOT EXISTS service_replays (replay_id TEXT PRIMARY KEY, size INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS service_replays (replay_id TEXT PRIMARY KEY, size INTEGER NOT NULL, sha256 TEXT);
 `;
 
 export interface FieldChange {

@@ -48,6 +48,9 @@ const DATA_DELAY = 20_000;
  * time; a failed round is retried with a growing wait, and nothing is lost
  * meanwhile (queued edits stay queued, and the next round sends what changed).
  */
+/** The list of replays the service holds is re-read at least this often. */
+const REPLAY_REFRESH_MS = 5 * 60_000;
+
 export class SyncAgent {
   private readonly db: StatsDb;
   private readonly log: (m: string) => void;
@@ -62,6 +65,7 @@ export class SyncAgent {
   private recordingsDirty = true;
   private replaysDirty = true;
   private sendingReplays = false;
+  private replaysRefreshedAt = 0;
   private uploading = false;
   private stopped = true;
   /** stop() was called: transfers in flight end between files. (An agent used only through syncNow never starts.) */
@@ -248,8 +252,10 @@ export class SyncAgent {
   /** In the background like the recordings: refreshes what the service holds, then sends the replays it should have. */
   private async sendReplays(client: SyncClient): Promise<void> {
     const where = this.opts.replays?.();
-    if (!where || this.sendingReplays || !this.replaysDirty) return;
+    // Even with nothing new, what the service holds is looked at now and then: a copy removed in the browser must stop counting as a backup.
+    if (!where || this.sendingReplays || (!this.replaysDirty && this.now() - this.replaysRefreshedAt < REPLAY_REFRESH_MS)) return;
     this.sendingReplays = true;
+    this.replaysRefreshedAt = this.now();
     this.replaysDirty = false;
     try {
       const report = await syncReplays({

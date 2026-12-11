@@ -16,6 +16,7 @@ const PC: DeviceInfo = { id: "d1", name: "Gaming PC", scope: "sync", prefix: "wh
 
 function renderDevices(initial: DeviceInfo[] = [PC], overrides: Partial<Record<keyof ApiClient, unknown>> = {}) {
   let devices = [...initial];
+  let bcSet = false;
   const api = {
     settings: vi.fn(async () => ({ replayLeadSeconds: 10, canLaunchGame: false, canQuitGame: false, replayAgainShortcut: null, ballchasing: false, server: true })),
     me: vi.fn(async () => ({ user: { id: "u1", username: "alice", isAdmin: false } })),
@@ -29,6 +30,15 @@ function renderDevices(initial: DeviceInfo[] = [PC], overrides: Partial<Record<k
     revokeDevice: vi.fn(async (id: string) => {
       devices = devices.filter((d) => d.id !== id);
       return null;
+    }),
+    serviceBallchasing: vi.fn(async () => ({ set: bcSet, lastRunAt: null, lastFound: 0, lastError: null })),
+    setServiceBallchasing: vi.fn(async () => {
+      bcSet = true;
+      return { set: true, lastRunAt: null, lastFound: 0, lastError: null };
+    }),
+    clearServiceBallchasing: vi.fn(async () => {
+      bcSet = false;
+      return { set: false, lastRunAt: null, lastFound: 0, lastError: null };
     }),
     ...overrides,
   } as unknown as ApiClient;
@@ -84,5 +94,19 @@ describe("Devices", () => {
     await userEvent.type(await screen.findByLabelText("Name"), "One more");
     await userEvent.click(screen.getByRole("button", { name: "Make a token" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("At most 20 tokens at a time");
+  });
+
+  it("saves the service's ballchasing key without showing it back, and removes it", async () => {
+    const { api } = renderDevices();
+    expect(await screen.findByText("No key saved.")).toBeTruthy();
+    const field = screen.getByLabelText("API key") as HTMLInputElement;
+    await userEvent.type(field, "bc-key-123");
+    await userEvent.click(screen.getByRole("button", { name: "Save key" }));
+    expect(api.setServiceBallchasing).toHaveBeenCalledWith("bc-key-123");
+    expect(await screen.findByText("A key is saved.")).toBeTruthy();
+    expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
+    expect(api.clearServiceBallchasing).toHaveBeenCalled();
+    expect(await screen.findByText("No key saved.")).toBeTruthy();
   });
 });

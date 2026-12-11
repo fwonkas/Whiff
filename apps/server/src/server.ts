@@ -6,7 +6,9 @@ import type { LiveMessage } from "@rl/api-contract";
 import { createServerApp } from "./app.ts";
 import { Devices } from "./devices.ts";
 import type { ServerConfig } from "./config.ts";
+import { BallchasingJob } from "./ballchasing-job.ts";
 import { UserRegistry } from "./registry.ts";
+import { BallchasingTokens, SecretBox } from "./secrets.ts";
 import { ServerDb } from "./serverdb.ts";
 import { Users } from "./users.ts";
 import { join } from "node:path";
@@ -28,7 +30,11 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
   const users = new Users(serverDb);
   const devices = new Devices(serverDb);
   const registry = new UserRegistry(config.dataDir);
-  const { app, userFromCookies } = createServerApp({ config, users, devices, registry });
+  const tokens = new BallchasingTokens(new SecretBox(join(config.dataDir, "secret.key")), (id) => registry.dirOf(id));
+  const job = new BallchasingJob(registry, tokens, { log });
+  registry.onKeep = (id) => job.schedule(id);
+  job.start();
+  const { app, userFromCookies } = createServerApp({ config, users, devices, registry, ballchasing: { tokens, job } });
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host, overrideGlobalObjects: false }) as Server;
   await new Promise<void>((resolve, reject) => {
@@ -78,6 +84,7 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
     registry,
     async close() {
       clearInterval(purge);
+      job.stop();
       unsubscribe();
       for (const t of timers.values()) clearTimeout(t);
       for (const set of sockets.values()) for (const ws of set) ws.terminate();

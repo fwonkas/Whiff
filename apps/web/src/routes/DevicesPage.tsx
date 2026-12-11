@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { ApiError, type CreatedDevice, type DeviceInfo, type DeviceScope } from "@rl/api-contract";
-import { useCreateDevice, useDevices, useRevokeDevice } from "../lib/api.tsx";
+import { useCreateDevice, useDevices, useRevokeDevice, useServiceBallchasing, useSetServiceBallchasing } from "../lib/api.tsx";
 import { formatDay, formatTime } from "../lib/format.ts";
 import styles from "./DevicesPage.module.css";
 
@@ -90,6 +90,50 @@ function Device({ device }: { device: DeviceInfo }) {
   );
 }
 
+/** The service's ballchasing key: what it uses to fetch a replay you keep on the service when the desktop app has no file to send. */
+function BallchasingKey() {
+  const { data } = useServiceBallchasing();
+  const save = useSetServiceBallchasing();
+  const [token, setToken] = useState("");
+  const id = useId();
+  return (
+    <section className={styles.form} aria-label="Ballchasing">
+      <h2 className={styles.heading}>Ballchasing</h2>
+      <p className={styles.help}>
+        Lets this service download a replay from ballchasing when you tick “Keep replay on server” for a match and no file is on your PC to send. The key is stored encrypted and is only used for that; uploads to ballchasing stay in the desktop app.
+      </p>
+      <label htmlFor={id} className={styles.field}>
+        API key
+        <input id={id} type="password" autoComplete="off" value={token} placeholder={data?.set ? "••••••••" : "From ballchasing.com/upload"} onChange={(e) => setToken(e.target.value)} />
+      </label>
+      <div className={styles.row}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!token.trim() || save.isPending}
+          onClick={() => save.mutate(token.trim(), { onSuccess: () => setToken("") })}
+        >
+          Save key
+        </button>
+        {data?.set && (
+          <button type="button" className={styles.plain} disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Remove key
+          </button>
+        )}
+      </div>
+      <p className={styles.help} role="status">
+        {data?.set ? "A key is saved." : "No key saved."}
+        {data?.set && data.lastRunAt !== null && (data.lastError ? ` The last attempt failed: ${data.lastError}.` : ` Last looked ${when(data.lastRunAt)}; downloaded ${data.lastFound}.`)}
+      </p>
+      {save.isError && (
+        <p className={styles.error} role="alert">
+          {reason(save.error)}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** The apps allowed to use this account, and a way to let another in. */
 export function DevicesPage() {
   const { data, isPending, error } = useDevices();
@@ -148,6 +192,8 @@ export function DevicesPage() {
             </p>
           )}
         </form>
+
+        <BallchasingKey />
 
         <section aria-label="Your tokens">
           {isPending ? (

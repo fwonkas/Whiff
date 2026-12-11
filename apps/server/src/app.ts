@@ -4,7 +4,10 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { CreateDeviceBody, LoginBody, type DevicesResponse, type MeResponse } from "@rl/api-contract";
+import { BallchasingClient, BallchasingError } from "@rl/collector";
+import { CreateDeviceBody, LoginBody, PutServiceBallchasingBody, type DevicesResponse, type MeResponse } from "@rl/api-contract";
+import type { BallchasingJob } from "./ballchasing-job.ts";
+import type { BallchasingTokens } from "./secrets.ts";
 import { LoginLimiter } from "./auth.ts";
 import type { ServerConfig } from "./config.ts";
 import { type Devices } from "./devices.ts";
@@ -46,7 +49,7 @@ function sameOrigin(c: Context): boolean {
   }
 }
 
-export function createServerApp(opts: { config: ServerConfig; users: Users; devices: Devices; registry: UserRegistry; limiter?: LoginLimiter; now?: () => number }): ServerApp {
+export function createServerApp(opts: { config: ServerConfig; users: Users; devices: Devices; registry: UserRegistry; ballchasing?: { tokens: BallchasingTokens; job: BallchasingJob; fetch?: typeof fetch }; limiter?: LoginLimiter; now?: () => number }): ServerApp {
   const { config, users, devices, registry } = opts;
   const limiter = opts.limiter ?? new LoginLimiter();
   const app = new Hono();
@@ -154,18 +157,56 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
   app.route("/sync", sync);
   app.all("/sync/*", (c) => c.json({ error: "not found" }, 404));
 
+  /** The signed-in browser, or a device token with the api scope (which acts like the browser). A bad token is not "try the cookie". */
+  const apiUser = (c: Context): UserRow | { error: Response } | null => {
+    const token = bearer(c);
+    if (!token) return currentUser(c);
+    const auth = devices.authenticate(token);
+    if (auth && auth.device.scope !== "api") return { error: c.json({ error: "this token is for sync, not for the app API" }, 403) };
+    return auth?.user ?? null;
+  };
+
+  // The service's own ballchasing token: sealed on disk, never sent back, used only to download replays kept on the service.
+  const bc = opts.ballchasing;
+  if (bc) {
+    const asUser = (c: Context) => {
+      const u = apiUser(c);
+      if (u && "error" in u) return u.error;
+      if (!u) return c.json({ error: "not signed in" }, 401);
+      c.header("Cache-Control", "no-store");
+      return u;
+    };
+    app.get("/api/service/ballchasing", (c) => {
+      const u = asUser(c);
+      return "id" in u ? c.json(bc.job.statusOf(u.id)) : u;
+    });
+    app.put("/api/service/ballchasing", async (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      const body = PutServiceBallchasingBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid request", details: z.flattenError(body.error) }, 400);
+      try {
+        await new BallchasingClient(body.data.token, bc.fetch).ping();
+      } catch (e) {
+        // A key ballchasing refuses is no use; an unreachable ballchasing says nothing about the key.
+        if (e instanceof BallchasingError && e.status === 401) return c.json({ error: e.message }, 400);
+      }
+      bc.tokens.set(u.id, body.data.token);
+      bc.job.schedule(u.id, 0);
+      return c.json(bc.job.statusOf(u.id));
+    });
+    app.delete("/api/service/ballchasing", (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      bc.tokens.clear(u.id);
+      return c.json(bc.job.statusOf(u.id));
+    });
+  }
+
   // Everything else under /api is one user's data: the user's own API over their own database.
   app.all("/api/*", (c) => {
-    let user: UserRow | null;
-    const token = bearer(c);
-    if (token) {
-      // A device token with the api scope acts like the signed-in browser. A bad token is not "try the cookie".
-      const auth = devices.authenticate(token);
-      if (auth && auth.device.scope !== "api") return c.json({ error: "this token is for sync, not for the app API" }, 403);
-      user = auth?.user ?? null;
-    } else {
-      user = currentUser(c);
-    }
+    const user = apiUser(c);
+    if (user && "error" in user) return user.error;
     if (!user) return c.json({ error: "not signed in" }, 401);
     c.header("Cache-Control", "no-store");
     return registry.get(user.id).api.fetch(c.req.raw, c.env);

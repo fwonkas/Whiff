@@ -257,6 +257,7 @@ export class StatsDb {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
     this.db.exec(FIELDS_SCHEMA);
+    if (!(this.db.prepare("PRAGMA table_info(service_replays)").all() as { name: string }[]).some((c) => c.name === "sha256")) this.db.exec("ALTER TABLE service_replays ADD COLUMN sha256 TEXT");
     this.fields = new FieldVersions(this.db);
     // Columns added after the first release. Re-ingest with --force to fill them.
     const columns = (this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
@@ -428,6 +429,12 @@ export class StatsDb {
 
   recordBallchasingCheck(guid: string, found: boolean): void {
     this.db.prepare("INSERT OR REPLACE INTO ballchasing_checks (match_guid, found, checked_at) VALUES (?, ?, ?)").run(guid.toUpperCase(), b(found), Date.now());
+  }
+
+  /** When ballchasing was last asked about this match, and whether it had it. */
+  ballchasingCheck(guid: string): { found: boolean; checkedAt: number } | null {
+    const r = this.db.prepare("SELECT found, checked_at FROM ballchasing_checks WHERE match_guid = ?").get(guid.toUpperCase()) as { found: number; checked_at: number } | undefined;
+    return r ? { found: !!r.found, checkedAt: r.checked_at } : null;
   }
 
   recordBallchasingUpload(replayId: string, ballchasingId: string | null, how: "uploaded" | "duplicate" | "already" | "downloaded"): void {
@@ -1122,12 +1129,12 @@ export class StatsDb {
   }
 
   /** Remembers which replay files the service holds (desktop side), replacing the last list. */
-  setServiceReplays(files: readonly { replayId: string; size: number }[]): void {
+  setServiceReplays(files: readonly { replayId: string; size: number; sha256?: string | null }[]): void {
     this.db.exec("BEGIN");
     try {
       this.db.exec("DELETE FROM service_replays");
-      const add = this.db.prepare("INSERT OR REPLACE INTO service_replays (replay_id, size) VALUES (?, ?)");
-      for (const f of files) add.run(f.replayId.toUpperCase(), f.size);
+      const add = this.db.prepare("INSERT OR REPLACE INTO service_replays (replay_id, size, sha256) VALUES (?, ?, ?)");
+      for (const f of files) add.run(f.replayId.toUpperCase(), f.size, f.sha256 ?? null);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1136,6 +1143,12 @@ export class StatsDb {
   }
 
   /** Replay ids the service held at the last sync, with their sizes. */
+  /** What the service confirmed it holds for a replay at the last sync (its size and the checksum it computed), or null. */
+  serviceReplayFile(replayId: string): { size: number; sha256: string | null } | null {
+    const r = this.db.prepare("SELECT size, sha256 FROM service_replays WHERE replay_id = ?").get(replayId.toUpperCase()) as { size: number; sha256: string | null } | undefined;
+    return r ?? null;
+  }
+
   serviceReplays(): Map<string, number> {
     return new Map((this.db.prepare("SELECT replay_id, size FROM service_replays").all() as { replay_id: string; size: number }[]).map((r) => [r.replay_id, r.size]));
   }

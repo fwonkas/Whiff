@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ingestRecording, pushRecordings, restoreRecordings, StatsDb, SyncAgent } from "@rl/collector";
+import { backedUpOnService, ingestRecording, pushRecordings, restoreRecordings, StatsDb, SyncAgent } from "@rl/collector";
 import { createSyncClient } from "@rl/api-contract";
 import type { CreatedDevice, SessionsResponse } from "@rl/api-contract";
 import { fixture, ME } from "../../collector/test/fixtures.ts";
@@ -280,6 +280,12 @@ describe("replays on the service", () => {
     await expect.poll(onServer, { timeout: 5_000 }).toContain(fileA);
     expect(await onServer()).not.toContain(fileB);
     expect(pc.serviceReplays().get(fileA)).toBeGreaterThan(0);
+    // Backed up only once the service's own checksum for it has come back and matches the file here.
+    a.replaysChanged();
+    await a.syncNow();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(backedUpOnService(pc, fileA, join(folder, `${fileA}.replay`))).toBe(true);
+    expect(backedUpOnService(pc, fileB, join(folder, `${fileB}.replay`))).toBe(false);
 
     // The switch: everything nobody has decided about.
     all = true;
@@ -298,6 +304,9 @@ describe("replays on the service", () => {
     expect(pc.keepOnService(guidB)).toBe(false);
     expect(await onServer()).not.toContain(fileB);
     expect(await onServer()).toContain(fileA);
+    // The copy removed from the web is no longer counted as a backup.
+    expect(backedUpOnService(pc, fileB, join(folder, `${fileB}.replay`))).toBe(false);
+    expect(backedUpOnService(pc, fileA, join(folder, `${fileA}.replay`))).toBe(true);
     expect(idA).not.toBe(idB);
   });
 });

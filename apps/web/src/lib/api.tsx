@@ -481,6 +481,21 @@ export function useCreateDevice() {
   });
 }
 
+/** The service's own ballchasing token, used to download replays you keep on it. The token is never read back. */
+export function useServiceBallchasing(enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.all, "service-ballchasing"], queryFn: () => api.serviceBallchasing(), enabled });
+}
+
+export function useSetServiceBallchasing() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string | null) => (token === null ? api.clearServiceBallchasing() : api.setServiceBallchasing(token)),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...keys.all, "service-ballchasing"] }),
+  });
+}
+
 export function useRevokeDevice() {
   const api = useApi();
   const queryClient = useQueryClient();

@@ -34,6 +34,18 @@ export interface DeviceInfo {
 export interface CreatedDevice extends DeviceInfo {
   token: string;
 }
+/** The service's own ballchasing token (never sent back) and how its downloads are going. */
+export interface ServiceBallchasing {
+  set: boolean;
+  /** When the service last looked for kept replays on ballchasing. */
+  lastRunAt: number | null;
+  /** Replays downloaded in that run, and the problem if it stopped. */
+  lastFound: number;
+  lastError: string | null;
+}
+export const PutServiceBallchasingBody = z.object({ token: z.string().trim().min(1).max(200) });
+export type PutServiceBallchasingBody = z.infer<typeof PutServiceBallchasingBody>;
+
 export interface DevicesResponse {
   devices: DeviceInfo[];
 }

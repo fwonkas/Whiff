@@ -42,6 +42,8 @@ export function analysisFor(service: StatsService, db: StatsDb, sessionId: strin
 export class UserRegistry {
   private open = new Map<string, UserData>();
   private listeners = new Set<(userId: string) => void>();
+  /** Someone ticked "Keep replay on server" (here or on another device): the service may need to fetch it. */
+  onKeep: ((userId: string) => void) | null = null;
 
   constructor(private readonly dataDir: string) {}
 
@@ -60,11 +62,15 @@ export class UserRegistry {
         replayKeep: (guid, keep) => {
           db.setKeepOnService(guid, keep);
           applyKeep(u!, guid, keep);
+          if (keep) this.onKeep?.(userId);
         },
       });
       this.open.set(userId, (u = { dir, db, service, api }));
       ensureSyncTables(u);
-      db.onRemoteKeep = (guid, keep) => applyKeep(u!, guid, keep);
+      db.onRemoteKeep = (guid, keep) => {
+        applyKeep(u!, guid, keep);
+        if (keep) this.onKeep?.(userId);
+      };
       service.onChange(() => this.listeners.forEach((fn) => fn(userId)));
       void service.warm();
     }

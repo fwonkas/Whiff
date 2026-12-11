@@ -1,5 +1,5 @@
 import type { LoginBody, MeResponse } from "./auth.ts";
-import type { CreateDeviceBody, CreatedDevice, DevicesResponse } from "./sync.ts";
+import type { CreateDeviceBody, CreatedDevice, DevicesResponse, ServiceBallchasing } from "./sync.ts";
 import type { FreeplayQuery, PatchPlayerBody, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
 import type { SyncStatus, SyncTestResponse } from "./sync.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
@@ -71,6 +71,10 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     devices: () => get<DevicesResponse>("/api/devices"),
     createDevice: (body: CreateDeviceBody) => request<CreatedDevice>("POST", "/api/devices", body),
     revokeDevice: (id: string) => request<null>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
+    /** The service's ballchasing token, for downloading replays you keep on it (service only). */
+    serviceBallchasing: () => get<ServiceBallchasing>("/api/service/ballchasing"),
+    setServiceBallchasing: (token: string) => request<ServiceBallchasing>("PUT", "/api/service/ballchasing", { token }),
+    clearServiceBallchasing: () => request<ServiceBallchasing>("DELETE", "/api/service/ballchasing"),
     settings: () => get<SettingsResponse>("/api/settings"),
     sessions: (q: Partial<SessionsQuery> = {}) => get<SessionsResponse>("/api/sessions", q),
     summary: (q: Partial<SummaryQuery> = {}) => get<SummaryResponse>("/api/summary", q),

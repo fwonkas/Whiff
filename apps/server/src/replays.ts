@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createWriteStream, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { createWriteStream, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -71,9 +71,17 @@ export async function storeReplay(data: UserData, replayId: string, body: Readab
     return { ok: false, status: 400, error: "not a Rocket League replay" };
   }
   renameSync(tmp, join(dir, `${replayId}.replay`));
-  data.db.db.prepare("INSERT INTO sync_replays (replay_id, size, sha256, received_at) VALUES (?, ?, ?, ?)").run(replayId, size, sha, now());
+  data.db.db.prepare("INSERT OR REPLACE INTO sync_replays (replay_id, size, sha256, received_at) VALUES (?, ?, ?, ?)").run(replayId, size, sha, now());
   data.service.invalidateReplayStatus();
   return { ok: true, saved: true };
+}
+
+/** Records a replay file that is already in the folder (the service downloaded it from ballchasing) so its checksum can be compared with the PC's. */
+export function adoptReplay(data: UserData, replayId: string, now: () => number): void {
+  const bytes = readFileSync(join(replayDir(data), `${replayId}.replay`));
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  data.db.db.prepare("INSERT OR IGNORE INTO sync_replays (replay_id, size, sha256, received_at) VALUES (?, ?, ?, ?)").run(replayId, bytes.length, sha, now());
+  data.service.invalidateReplayStatus();
 }
 
 /** Removes a replay from the service (the user unticked "Keep replay on server"). Returns whether there was one. */

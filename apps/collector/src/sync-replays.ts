@@ -58,7 +58,9 @@ export async function syncReplays(o: ReplayUploadOptions): Promise<ReplayUploadR
       const bytes = new Uint8Array(readFileSync(r.path));
       await o.client.putReplay(r.replayId, bytes, createHash("sha256").update(bytes).digest("hex"));
       report.sent++;
-      o.db.setServiceReplays([...o.db.serviceReplays()].map(([replayId, size]) => ({ replayId, size })).concat({ replayId: r.replayId, size: bytes.length }));
+      // Counts as backed up only after the next refresh shows the service's own checksum; until then the size is all that is known.
+      o.db.setServiceReplays([...there.values(), { replayId: r.replayId, size: bytes.length, sha256: null }]);
+      there.set(r.replayId, { replayId: r.replayId, size: bytes.length, sha256: "" });
     } catch (e) {
       report.failed.push({ replayId: r.replayId, reason: e instanceof Error ? e.message : String(e) });
       if (/fetch failed|ECONN|ENOTFOUND|401|403/.test(String(e))) break;
@@ -66,4 +68,27 @@ export async function syncReplays(o: ReplayUploadOptions): Promise<ReplayUploadR
     o.progress?.(++done, todo.length);
   }
   return report;
+}
+
+const hashCache = new Map<string, { size: number; mtime: number; sha256: string }>();
+
+/**
+ * Whether the service confirmed a copy identical to this local replay file:
+ * the checksum the service computed at the last sync equals this file's. A
+ * copy removed from the service (unticked in the browser) is gone from that
+ * list at the next sync, so it is never counted. The cleanup (TODO 59) asks
+ * this at run time, right after a sync.
+ */
+export function backedUpOnService(db: StatsDb, replayId: string, path: string): boolean {
+  const theirs = db.serviceReplayFile(replayId);
+  if (!theirs?.sha256) return false;
+  const st = statSync(path);
+  if (st.size !== theirs.size) return false;
+  const cached = hashCache.get(path);
+  let sha = cached && cached.size === st.size && cached.mtime === st.mtimeMs ? cached.sha256 : null;
+  if (!sha) {
+    sha = createHash("sha256").update(readFileSync(path)).digest("hex");
+    hashCache.set(path, { size: st.size, mtime: st.mtimeMs, sha256: sha });
+  }
+  return sha === theirs.sha256;
 }
