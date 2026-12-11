@@ -17,6 +17,7 @@ import {
 } from "@rl/api-contract";
 import type { Session } from "@rl/domain";
 import { BodyTooLarge, readJsonBody } from "./body.ts";
+import { ensureRecordingTables, mountRecordingRoutes } from "./recordings.ts";
 import type { UserData } from "./registry.ts";
 import type { UserRow } from "./serverdb.ts";
 
@@ -28,6 +29,7 @@ export type SyncEnv = { Variables: { user: UserRow } };
 
 /** The table that remembers what each pushed session looked like, so an unchanged one isn't sent again. */
 export function ensureSyncTables(data: UserData): void {
+  ensureRecordingTables(data);
   data.db.db.exec("CREATE TABLE IF NOT EXISTS sync_sessions (id TEXT PRIMARY KEY, hash TEXT NOT NULL, received_at INTEGER NOT NULL)");
 }
 
@@ -126,6 +128,8 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
     data.service.invalidateAll();
     return c.json({ count: r.data.keys.length } satisfies SyncCount);
   });
+
+  mountRecordingRoutes(app, dataFor, now);
 
   // Notes, tags, stars and the rest of what a person edits go both ways.
   app.post("/edits", async (c) => {

@@ -1,6 +1,7 @@
 import { ApiError, createSyncClient, SYNC_SCHEMA_VERSION, type SyncClient, type SyncStatus, type SyncTestResponse } from "@rl/api-contract";
 import type { StatsDb } from "./db.ts";
 import { pushGameData } from "./sync-push.ts";
+import { pushRecordings } from "./sync-recordings.ts";
 
 export type { SyncStatus } from "@rl/api-contract";
 
@@ -17,6 +18,8 @@ export interface SyncAgentOptions {
   settings: () => SyncSettings | null;
   /** The known teammates in the settings, sent once with the first sync (later changes go as edits). */
   knownTeammates?: () => string[];
+  /** The folder of raw recordings to back up; null (or `enabled: false`) leaves them alone. */
+  recordings?: () => { dir: string; enabled: boolean } | null;
   /** Edits from the service were written: refresh what the app shows. */
   onRemoteChange?: () => void;
   fetch?: typeof fetch;
@@ -50,7 +53,11 @@ export class SyncAgent {
   /** `<address>|<user>` of the last successful round: names the cursor the listener follows. */
   private server: string | null = null;
   private listening = false;
+  private recordingsDirty = true;
+  private uploading = false;
   private stopped = true;
+  /** stop() was called: transfers in flight end between files. (An agent used only through syncNow never starts.) */
+  private cancelled = false;
   private failures = 0;
   private dataDirty = true;
   private current: SyncStatus = { state: "off", queued: 0 };
@@ -80,12 +87,14 @@ export class SyncAgent {
 
   start(): void {
     this.stopped = false;
+    this.cancelled = false;
     this.schedule(0);
     void this.listen();
   }
 
   stop(): void {
     this.stopped = true;
+    this.cancelled = true;
     this.server = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -95,12 +104,19 @@ export class SyncAgent {
   settingsChanged(): void {
     this.failures = 0;
     this.dataDirty = true;
+    this.recordingsDirty = true;
     if (!this.stopped) this.schedule(0);
   }
 
   /** Something I edit changed here: send it soon. */
   editsChanged(): void {
     if (!this.stopped) this.schedule(EDIT_DELAY);
+  }
+
+  /** A recording was finished (or the setting was switched on): back it up soon. */
+  recordingsChanged(): void {
+    this.recordingsDirty = true;
+    if (!this.stopped) this.schedule(DATA_DELAY);
   }
 
   /** Match data changed here (a session was saved): send it soon. */
@@ -194,7 +210,9 @@ export class SyncAgent {
     this.running = true;
     this.set({ state: "syncing", error: undefined });
     try {
-      await this.sync(createSyncClient(settings.url, settings.token, this.opts.fetch), settings);
+      const client = createSyncClient(settings.url, settings.token, this.opts.fetch);
+      await this.sync(client, settings);
+      void this.backUpRecordings(client);
       this.failures = 0;
       this.set({ state: "idle", error: undefined, lastSyncAt: this.now(), firstPush: undefined });
     } catch (e) {
@@ -208,6 +226,34 @@ export class SyncAgent {
         this.again = false;
         this.schedule(0);
       }
+    }
+  }
+
+  /** In the background, so a long upload never holds up edits: finished recordings the service doesn't have yet. */
+  private async backUpRecordings(client: SyncClient): Promise<void> {
+    const where = this.opts.recordings?.();
+    if (!where?.enabled || this.uploading || !this.recordingsDirty) return;
+    this.uploading = true;
+    this.recordingsDirty = false;
+    try {
+      const report = await pushRecordings({
+        dir: where.dir,
+        client,
+        log: this.log,
+        progress: (done, total) => this.set({ recordings: total ? { done, total } : undefined }),
+        cancelled: () => this.cancelled,
+      });
+      if (report.sent) this.log(`sync: backed up ${report.sent} recording${report.sent === 1 ? "" : "s"}`);
+      if (report.failed.length) {
+        this.log(`sync: ${report.failed.length} recording(s) didn't go up (${report.failed[0]!.reason}); trying again later`);
+        this.recordingsDirty = true;
+      }
+    } catch (e) {
+      this.recordingsDirty = true;
+      this.log(`sync: recordings: ${describeError(e)}`);
+    } finally {
+      this.uploading = false;
+      this.set({ recordings: undefined });
     }
   }
 

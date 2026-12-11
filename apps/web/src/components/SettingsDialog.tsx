@@ -703,7 +703,7 @@ function describeSync(s: SyncStatus): string {
     case "error":
       return `Couldn’t sync: ${s.error}.${queued} It tries again by itself.`;
     case "idle":
-      return `Up to date${s.username ? ` as ${s.username}` : ""}${s.lastSyncAt ? `, ${new Date(s.lastSyncAt).toLocaleTimeString()}` : ""}.${queued}`;
+      return `${s.recordings ? `Backing up recordings: ${s.recordings.done} of ${s.recordings.total}. ` : ""}Up to date${s.username ? ` as ${s.username}` : ""}${s.lastSyncAt ? `, ${new Date(s.lastSyncAt).toLocaleTimeString()}` : ""}.${queued}`;
   }
 }
 
@@ -753,6 +753,10 @@ function ServicePanel({ config, save }: PanelProps) {
           </Button>
         </div>
       </Row>
+      <Toggle id={`${id}-recordings`} checked={config.syncRecordings} onChange={(v) => save({ syncRecordings: v })} label="Back up my recordings to the service" />
+      <p className={`muted ${styles.hint}`}>
+        The raw recordings stay on this PC too; the service keeps a copy you can restore from. Only finished recordings go up, one at a time in the background.
+      </p>
       <div className={styles.actions}>
         <Button onClick={() => test.mutate({ token: token.trim() || undefined })} disabled={test.isPending || (!config.syncUrl && !on)}>
           {test.isPending ? "Checking…" : "Test connection"}

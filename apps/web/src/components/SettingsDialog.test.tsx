@@ -42,6 +42,7 @@ const config: ConfigResponse = {
   ballchasingTokenSet: false,
   syncUrl: null,
   syncTokenSet: false,
+  syncRecordings: true,
   shortcuts: { backfill: "CommandOrControl+Alt+B", pause: "CommandOrControl+Alt+P", dashboard: "CommandOrControl+Alt+D", replayAgain: "CommandOrControl+Alt+R", starReplay: "CommandOrControl+Alt+S" },
   shortcutsUnavailable: [],
   notifications: { launch: true, replays: true, matchHistory: true, recording: true, stars: true },
@@ -196,6 +197,9 @@ describe("Whiff service", () => {
     expect(await within(dialog).findByText("Works: signed in as joe, 1219 matches there.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Sync now" }));
     expect(api.syncNow).toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Back up my recordings to the service" }));
+    expect(api.patchConfig).toHaveBeenLastCalledWith({ syncRecordings: false });
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
     expect(api.patchConfig).toHaveBeenLastCalledWith({ syncUrl: null, syncToken: null });

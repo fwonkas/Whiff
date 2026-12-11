@@ -122,6 +122,8 @@ export interface SyncStatus {
   queued: number;
   /** While the first full send runs. */
   firstPush?: { done: number; total: number };
+  /** While recordings are being backed up: files sent of files to send. */
+  recordings?: { done: number; total: number };
 }
 export type SyncTestResponse = { ok: true; username: string; sessions: number } | { ok: false; reason: string };
 
@@ -151,4 +153,18 @@ export interface FieldChangesResponse {
   last: number;
   /** More changes remain after these. */
   more: boolean;
+}
+
+/** A finished raw recording: `2026-11-14T20-13-05.ndjson.gz`. The file being written is never sent. */
+export const RECORDING_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.ndjson\.gz$/;
+/** The largest recording the service accepts. */
+export const MAX_RECORDING_BYTES = 2 * 1024 * 1024 * 1024;
+export interface RecordingInfo {
+  name: string;
+  /** Bytes, as stored (gzipped). */
+  size: number;
+  sha256: string;
+}
+export interface RecordingList {
+  recordings: RecordingInfo[];
 }

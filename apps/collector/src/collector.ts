@@ -171,7 +171,9 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
   // Finished logs are gzipped: those left from before at start, each one as a new one takes over.
   let compressing: Promise<unknown> = Promise.resolve();
   const compressFinished = () => {
-    compressing = compressing.then(() => compressRawLogs(opts.rawDir, raw.path, log));
+    compressing = compressing.then(() => compressRawLogs(opts.rawDir, raw.path, log)).then((done) => {
+      if (Array.isArray(done) && done.length) syncAgent?.recordingsChanged();
+    });
   };
   compressFinished();
 
@@ -363,6 +365,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       service.invalidateAll();
     }
     if (p.syncUrl !== undefined || p.syncToken !== undefined) syncAgent?.settingsChanged();
+    if (p.syncRecordings) syncAgent?.recordingsChanged();
     if (p.ballchasingUpload !== undefined) uploadOn = cfg.ballchasingUpload;
     if (p.ballchasingUploads !== undefined) uploadRules = cfg.ballchasingUploads;
     if (p.ballchasingToken !== undefined || p.ballchasingUpload !== undefined || p.ballchasingUploads !== undefined || p.replayDirs !== undefined) {
@@ -432,6 +435,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
           return c.syncUrl && c.syncToken ? { url: c.syncUrl, token: c.syncToken } : null;
         },
         knownTeammates: () => loadConfig(settingsPath).knownTeammates.map((t) => t.primaryId),
+        recordings: () => ({ dir: opts.rawDir, enabled: loadConfig(settingsPath).syncRecordings }),
         onRemoteChange: () => service.invalidateAll(),
         log: (m) => log(m),
       })

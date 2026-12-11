@@ -4,6 +4,7 @@ import {
   type BallchasingBody,
   type DeletedBody,
   type FieldChangesResponse,
+  type RecordingList,
   type FieldEditsBody,
   type FieldEditsResult,
   type ReplayAnalysisBody,
@@ -51,6 +52,24 @@ export function createSyncClient(baseUrl: string, token: string, fetchImpl: type
     putAnalysis: (body: ReplayAnalysisBody) => request<SyncCount>("POST", "/replay-analysis", body),
     putBallchasing: (body: BallchasingBody) => request<SyncCount>("POST", "/ballchasing", body),
     putDeleted: (body: DeletedBody) => request<SyncCount>("POST", "/deleted", body),
+    /** The recordings the service has (name, size, checksum). */
+    recordings: () => request<RecordingList>("GET", "/recordings"),
+    /** Backs up a finished recording (the gzipped file as it is). Same name and checksum again changes nothing. */
+    putRecording: async (name: string, bytes: Uint8Array<ArrayBuffer>, sha256: string): Promise<SyncSaved> => {
+      const res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/sync/recordings/${encodeURIComponent(name)}`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/gzip", "x-whiff-sha256": sha256 },
+        body: bytes,
+      });
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
+      return (await res.json()) as SyncSaved;
+    },
+    /** A recording back from the service, with the checksum it was stored under. */
+    getRecording: async (name: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; sha256: string }> => {
+      const res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/sync/recordings/${encodeURIComponent(name)}`, { headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
+      return { bytes: new Uint8Array(await res.arrayBuffer()), sha256: res.headers.get("x-whiff-sha256") ?? "" };
+    },
     /** Edits made here (notes, tags, stars...). */
     putEdits: (body: FieldEditsBody) => request<FieldEditsResult>("POST", "/edits", body),
     /** Edits made on the service or other devices after sequence number `since`; with `waitSeconds` (up to 25) it holds the request until there is one. */

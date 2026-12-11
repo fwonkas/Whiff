@@ -42,6 +42,8 @@ const ConfigFile = z.object({
   /** The Whiff service to sync with, and a device token for it. */
   syncUrl: z.string().optional(),
   syncToken: z.string().optional(),
+  /** Back up finished raw recordings to the service (default on). */
+  syncRecordings: z.boolean().default(true),
   /** Upload saved replays to ballchasing (only with an API key). */
   ballchasingUpload: z.boolean().default(true),
   /** Which kinds of match upload, who can see them and the group they join. */

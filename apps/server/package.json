@@ -10,6 +10,7 @@
     "start": "tsx --no-warnings=ExperimentalWarning src/main.ts",
     "dev": "tsx watch --no-warnings=ExperimentalWarning src/main.ts",
     "user": "tsx --no-warnings=ExperimentalWarning src/cli.ts",
+    "restore": "tsx --no-warnings=ExperimentalWarning src/restore-cli.ts",
     "push": "tsx --no-warnings=ExperimentalWarning src/push-cli.ts"
   },
   "dependencies": {

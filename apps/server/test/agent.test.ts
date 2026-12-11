@@ -1,8 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ingestRecording, StatsDb, SyncAgent } from "@rl/collector";
+import { ingestRecording, pushRecordings, restoreRecordings, StatsDb, SyncAgent } from "@rl/collector";
+import { createSyncClient } from "@rl/api-contract";
 import type { CreatedDevice, SessionsResponse } from "@rl/api-contract";
 import { fixture, ME } from "../../collector/test/fixtures.ts";
 import { createServerApp, type ServerApp } from "../src/app.ts";
@@ -146,5 +149,68 @@ describe("SyncAgent against a real service", () => {
     expect(s.state).toBe("error");
     expect(s.error).toMatch(/didn't accept the token/);
     expect(new SyncAgent({ db: pc, settings: () => null, fetch: fetchTo }).status().state).toBe("off");
+  });
+});
+
+describe("recordings backup", () => {
+  const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+  const put = (name: string, bytes: Uint8Array, hash = sha(bytes)) =>
+    call(`/sync/recordings/${name}`, { method: "PUT", headers: { authorization: `Bearer ${sync.token}`, "content-type": "application/gzip", "x-whiff-sha256": hash }, body: bytes as Uint8Array<ArrayBuffer> });
+  const client = () => createSyncClient(BASE, sync.token, fetchTo);
+  const make = (dirPath: string, name: string, text: string) => {
+    mkdirSync(dirPath, { recursive: true });
+    writeFileSync(join(dirPath, name), gzipSync(text));
+  };
+
+  it("takes a recording once, refuses a different one under the same name, and rejects what isn't a recording", async () => {
+    const bytes = new Uint8Array(gzipSync('{"Event":"x"}\n'));
+    const name = "2026-11-14T20-13-05.ndjson.gz";
+    expect(await (await put(name, bytes)).json()).toEqual({ saved: true });
+    expect(readFileSync(join(registry.dirOf(aliceId), "recordings", name))).toEqual(Buffer.from(bytes));
+    expect(await (await put(name, bytes)).json()).toEqual({ saved: false });
+    expect((await put(name, new Uint8Array(gzipSync("other")))).status).toBe(409);
+    expect((await put("2026-11-14T20-13-06.ndjson.gz", bytes, "0".repeat(64))).status).toBe(400); // wrong checksum
+    expect((await put("2026-11-14T20-13-07.ndjson.gz", new Uint8Array([1, 2, 3, 4]))).status).toBe(400); // not gzip
+    expect((await put("../evil.ndjson.gz", bytes)).status).toBe(404);
+    expect((await put("notes.txt", bytes)).status).toBe(400);
+    // Nothing half-written is left behind, and a signed-in browser has no way in.
+    expect(existsSync(join(registry.dirOf(aliceId), "recordings", "2026-11-14T20-13-06.ndjson.gz"))).toBe(false);
+    expect((await call("/sync/recordings", { headers: { cookie } })).status).toBe(401);
+  });
+
+  it("backs up finished recordings only, skips what the service has, and restores them onto a new PC", async () => {
+    const raw = join(dir, "raw");
+    make(raw, "2026-12-01T10-00-00.ndjson.gz", "one\n");
+    make(raw, "2026-12-02T10-00-00.ndjson.gz", "two\n");
+    writeFileSync(join(raw, "2026-12-03T10-00-00.ndjson"), "still being written\n"); // the live log
+    writeFileSync(join(raw, "2026-12-04T10-00-00.ndjson.gz.tmp"), "half");
+    const first = await pushRecordings({ dir: raw, client: client() });
+    expect(first).toMatchObject({ sent: 2, unchanged: 0, failed: [] });
+    expect((await pushRecordings({ dir: raw, client: client() })).sent).toBe(0);
+    const listed = (await client().recordings()).recordings.map((r) => r.name);
+    expect(listed).toEqual(expect.arrayContaining(["2026-12-01T10-00-00.ndjson.gz", "2026-12-02T10-00-00.ndjson.gz"]));
+    expect(listed).not.toContain("2026-12-03T10-00-00.ndjson");
+
+    const fresh = join(dir, "new-pc");
+    const back = await restoreRecordings({ dir: fresh, client: client() });
+    expect(back.failed).toEqual([]);
+    expect(back.sent).toBeGreaterThanOrEqual(3);
+    expect(readFileSync(join(fresh, "2026-12-02T10-00-00.ndjson.gz"))).toEqual(readFileSync(join(raw, "2026-12-02T10-00-00.ndjson.gz")));
+    // A second restore leaves everything as it is.
+    expect(await restoreRecordings({ dir: fresh, client: client() })).toMatchObject({ sent: 0, failed: [] });
+  });
+
+  it("is done by the agent in the background, with its own switch", async () => {
+    const raw = join(dir, "raw2");
+    make(raw, "2026-12-05T10-00-00.ndjson.gz", "five\n");
+    let on = false;
+    const a = new SyncAgent({ db: pc, settings: () => ({ url: BASE, token: sync.token }), fetch: fetchTo, recordings: () => ({ dir: raw, enabled: on }) });
+    await a.syncNow();
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await client().recordings()).recordings.map((r) => r.name)).not.toContain("2026-12-05T10-00-00.ndjson.gz");
+    on = true;
+    a.recordingsChanged();
+    await a.syncNow();
+    await expect.poll(async () => (await client().recordings()).recordings.map((r) => r.name), { timeout: 5_000 }).toContain("2026-12-05T10-00-00.ndjson.gz");
   });
 });

@@ -23,3 +23,4 @@ export * from "./api.ts";
 export * from "./fields.ts";
 export * from "./sync-push.ts";
 export * from "./sync-agent.ts";
+export * from "./sync-recordings.ts";
