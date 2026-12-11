@@ -53,8 +53,8 @@ export function createSyncClient(baseUrl: string, token: string, fetchImpl: type
     putDeleted: (body: DeletedBody) => request<SyncCount>("POST", "/deleted", body),
     /** Edits made here (notes, tags, stars...). */
     putEdits: (body: FieldEditsBody) => request<FieldEditsResult>("POST", "/edits", body),
-    /** Edits made on the service or other devices after sequence number `since`. */
-    changes: (since: number, limit = 500) => request<FieldChangesResponse>("GET", `/changes?since=${since}&limit=${limit}`),
+    /** Edits made on the service or other devices after sequence number `since`; with `waitSeconds` (up to 25) it holds the request until there is one. */
+    changes: (since: number, limit = 500, waitSeconds = 0) => request<FieldChangesResponse>("GET", `/changes?since=${since}&limit=${limit}${waitSeconds ? `&wait=${waitSeconds}` : ""}`),
   };
 }
 export type SyncClient = ReturnType<typeof createSyncClient>;

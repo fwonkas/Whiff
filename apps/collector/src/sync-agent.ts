@@ -29,7 +29,7 @@ export interface SyncAgentOptions {
 const RETRY_MIN = 15_000;
 const RETRY_MAX = 10 * 60_000;
 /** After a change, wait this long (so one edit's burst of changes goes in one round). */
-const EDIT_DELAY = 2_000;
+const EDIT_DELAY = 500;
 const DATA_DELAY = 20_000;
 
 /**
@@ -47,6 +47,9 @@ export class SyncAgent {
   private running = false;
   private again = false;
   private dueAt = 0;
+  /** `<address>|<user>` of the last successful round: names the cursor the listener follows. */
+  private server: string | null = null;
+  private listening = false;
   private stopped = true;
   private failures = 0;
   private dataDirty = true;
@@ -78,10 +81,12 @@ export class SyncAgent {
   start(): void {
     this.stopped = false;
     this.schedule(0);
+    void this.listen();
   }
 
   stop(): void {
     this.stopped = true;
+    this.server = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
@@ -109,6 +114,43 @@ export class SyncAgent {
     this.failures = 0;
     await this.round();
     return this.status();
+  }
+
+  /**
+   * Keeps a request open on the service that returns when someone else edits
+   * something, and then runs a round, so a browser edit shows here in about a
+   * second instead of at the next 30 s check.
+   */
+  private async listen(): Promise<void> {
+    if (this.listening) return;
+    this.listening = true;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      while (!this.stopped) {
+        let settings: SyncSettings | null = null;
+        try {
+          settings = this.opts.settings();
+        } catch {
+          // unreadable settings: wait
+        }
+        if (!settings?.url || !settings.token || !this.server || this.failures || this.running) {
+          await pause(3_000);
+          continue;
+        }
+        const key = `cursor:${this.server}`;
+        const cursor = Number(this.db.fields.state(key) ?? 0);
+        try {
+          const page = await createSyncClient(settings.url, settings.token, this.opts.fetch).changes(cursor, 500, 25);
+          if (this.stopped) break;
+          if (page.changes.some((c) => c.device !== this.db.fields.device)) await this.round();
+          else if (page.changes.length) this.db.fields.setState(key, String(page.last)); // only my own edits coming back
+        } catch {
+          await pause(10_000); // the regular rounds report the trouble
+        }
+      }
+    } finally {
+      this.listening = false;
+    }
   }
 
   private schedule(ms: number): void {
@@ -175,6 +217,7 @@ export class SyncAgent {
     if (hello.schemaVersion !== SYNC_SCHEMA_VERSION)
       throw new Error(`the service speaks sync version ${hello.schemaVersion} and this app ${SYNC_SCHEMA_VERSION}: update whichever is older`);
     const server = `${settings.url.replace(/\/+$/, "")}|${hello.username}`;
+    this.server = server;
     this.set({ username: hello.username });
 
     // The first time with this service: everything goes up, and what I've already edited is given its first versions.

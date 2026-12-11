@@ -120,6 +120,19 @@ describe("SyncAgent against a real service", () => {
     expect(serverDb().sessionRow(matchId)?.note).toBe("written offline");
   });
 
+  it("holds a changes request until someone edits, and answers at once when they do", async () => {
+    const since = serverDb().fields.lastSeq();
+    const started = Date.now();
+    setTimeout(() => serverDb().setPlayerNote("Epic|someone|0", "hello"), 300);
+    const res = await call(`/sync/changes?since=${since}&wait=10`, { headers: { authorization: `Bearer ${sync.token}` } });
+    const body = (await res.json()) as { changes: { key: string }[] };
+    expect(body.changes.map((c) => c.key)).toEqual(["player:Epic|someone|0:note"]);
+    expect(Date.now() - started).toBeLessThan(3_000);
+    // Nothing new: answers empty after the wait instead of hanging.
+    const empty = (await (await call(`/sync/changes?since=${body.changes.length ? serverDb().fields.lastSeq() : 0}&wait=1`, { headers: { authorization: `Bearer ${sync.token}` } })).json()) as { changes: unknown[] };
+    expect(empty.changes).toEqual([]);
+  });
+
   it("sends a match recorded since, and says clearly when the token is no good", async () => {
     const { sessions } = await ingestRecording(fixture("ranked-1s"), { myPrimaryIds: [ME], knownTeammates: [] });
     for (const s of sessions) pc.saveSession(s);

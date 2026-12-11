@@ -137,10 +137,13 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
     return c.json(result satisfies FieldEditsResult);
   });
 
-  app.get("/changes", (c) => {
+  app.get("/changes", async (c) => {
     const since = Math.max(0, Math.floor(Number(c.req.query("since") ?? 0)) || 0);
     const limit = Math.min(1000, Math.max(1, Math.floor(Number(c.req.query("limit") ?? 500)) || 500));
     const fields = dataFor(c.get("user").id).db.fields;
+    // Long poll: hold the request while nothing is new, so the desktop hears of a browser edit at once.
+    const until = Date.now() + Math.min(25, Math.max(0, Number(c.req.query("wait") ?? 0) || 0)) * 1000;
+    while (fields.lastSeq() <= since && Date.now() < until && !c.req.raw.signal.aborted) await new Promise((r) => setTimeout(r, 250));
     const rows = fields.since(since, limit + 1);
     const page = rows.slice(0, limit);
     return c.json({ changes: page, last: page.at(-1)?.seq ?? since, more: rows.length > limit } satisfies FieldChangesResponse);
