@@ -3,6 +3,7 @@ import type { PlayerReplayMetrics, ReplayAnalysis } from "@rl/metrics";
 import { dirname } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { GameConnection, ReplayPlayback, Session, SessionKind, SessionPlayer } from "@rl/domain";
+import { FIELDS_SCHEMA, FieldVersions, type FieldChange } from "./fields.ts";
 import { atFullSpeed, matchFromReplay, replayMatchId } from "./replays.ts";
 import { isCasual, PLAYLISTS, playlistsOfSize } from "@rl/schema";
 
@@ -242,10 +243,18 @@ export class StatsDb {
   /** The recordCasual setting (off by default, like the sessionizer's): see setRecordCasual. */
   private recordCasual = false;
 
+  /** Versions of the fields I edit, for syncing with a Whiff service (see fields.ts). */
+  readonly fields: FieldVersions;
+
+  /** What to do with known teammates arriving from the service; the desktop app also updates its settings. */
+  onRemoteTeammates: ((primaryIds: string[]) => void) | null = null;
+
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    this.db.exec(FIELDS_SCHEMA);
+    this.fields = new FieldVersions(this.db);
     // Columns added after the first release. Re-ingest with --force to fill them.
     const columns = (this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
     const add = (name: string, def: string) => {
@@ -258,6 +267,7 @@ export class StatsDb {
     add("left_settled", "INTEGER NOT NULL DEFAULT 0");
     add("teammates_left", "INTEGER NOT NULL DEFAULT 0");
     add("starred", "INTEGER NOT NULL DEFAULT 0");
+    add("saved_at", "INTEGER");
   }
 
   close(): void {
@@ -515,25 +525,27 @@ export class StatsDb {
 
   private writeSession(s: Session): void {
     const db = this.db;
+    let fresh = false;
     db.exec("BEGIN");
     try {
       // User-entered fields survive re-ingest.
       const kept = db.prepare("SELECT pack_code, note, left_settled, starred FROM sessions WHERE id = ?").get(s.id) as
         | { pack_code: string | null; note: string | null; left_settled: number; starred: number }
         | undefined;
+      fresh = !kept;
       // "Left, but the result was settled" (setLeftSettled) holds while the recording still says I left.
       const settled = kept?.left_settled && s.outcome === "abandoned" ? settledOutcome(s.myTeam, s.scoreBlue, s.scoreOrange) : null;
       db.prepare("DELETE FROM sessions WHERE id = ?").run(s.id);
       db.prepare(
         `INSERT INTO sessions (id, kind, started_at, ended_at, playlist_id, arena, match_guid, replay_id, replay_date,
            my_team, winner_team, outcome, score_blue, score_orange, overtime, partied, queue_warmup, game_speed,
-           team_size, paused_seconds, pack_code, note, source, forfeit, playback, left_settled, teammates_left, starred)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           team_size, paused_seconds, pack_code, note, source, forfeit, playback, left_settled, teammates_left, starred, saved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         s.id, s.kind, s.startedAt, s.endedAt, s.playlistId, s.arena, s.matchGuid, s.replayId, s.replayDate,
         s.myTeam, s.winnerTeam, settled ?? s.outcome, s.scoreBlue, s.scoreOrange, b(s.overtime), b(s.partied), b(s.queueWarmup),
         s.gameSpeed, s.teamSize, s.pausedSeconds, kept?.pack_code ?? null, kept?.note ?? null,
-        s.source, b(s.forfeit), s.playback ? JSON.stringify(s.playback) : null, settled ? 1 : 0, b(s.teammatesLeft ?? false), kept?.starred ?? 0,
+        s.source, b(s.forfeit), s.playback ? JSON.stringify(s.playback) : null, settled ? 1 : 0, b(s.teammatesLeft ?? false), kept?.starred ?? 0, Date.now(),
       );
 
       const player = db.prepare(
@@ -588,6 +600,8 @@ export class StatsDb {
       db.exec("ROLLBACK");
       throw e;
     }
+    // Edits that reached us before the match did (from a Whiff service).
+    if (fresh) this.reapplyFields(s.id);
   }
 
   /** Insert or update a game launch, keyed by when it connected. */
@@ -676,6 +690,12 @@ export class StatsDb {
    * between Solo and With teammates without re-ingesting.
    */
   setKnownTeammates(primaryIds: readonly string[]): void {
+    this.writeKnownTeammates(primaryIds);
+    const ids = [...new Set(primaryIds)].sort();
+    this.fields.edit("setting:knownTeammates", ids);
+  }
+
+  private writeKnownTeammates(primaryIds: readonly string[]): void {
     const ids = JSON.stringify([...primaryIds]);
     this.db.exec("BEGIN");
     try {
@@ -1063,6 +1083,14 @@ export class StatsDb {
    */
   setTags(id: string, tags: readonly string[]): boolean {
     if (!this.sessionRow(id)) return false;
+    const before = this.tagsFor(id);
+    const after = this.writeTags(id, tags);
+    if (!sameList(before, after)) this.fields.edit(`session:${id}:tags`, after);
+    return true;
+  }
+
+  /** setTags without versioning: writes the tidied tags and returns them as stored. */
+  private writeTags(id: string, tags: readonly string[]): string[] {
     const byKey = new Map<string, string>();
     for (const t of tags.map((t) => t.trim().replace(/\s+/g, " ")).filter(Boolean)) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
     const used = this.db.prepare("SELECT tag FROM session_tags WHERE tag = ? AND session_id != ? LIMIT 1");
@@ -1077,7 +1105,88 @@ export class StatsDb {
       this.db.exec("ROLLBACK");
       throw e;
     }
-    return true;
+    return this.tagsFor(id);
+  }
+
+  // --- fields from a Whiff service --------------------------------------------
+
+  /**
+   * Edits made elsewhere. Each one that is the latest version of its field is
+   * written (without counting as an edit made here); the rest are kept in the
+   * field's history.
+   */
+  applyRemote(changes: readonly FieldChange[]): { applied: number; kept: number } {
+    let applied = 0;
+    let kept = 0;
+    for (const c of changes) {
+      const r = this.fields.receive(c);
+      if (r === "kept") kept++;
+      if (r !== "applied") continue;
+      applied++;
+      this.writeField(c.key, c.value);
+    }
+    return { applied, kept };
+  }
+
+  /** Writes a field's value into the tables it lives in. A match we don't have yet is filled in when it arrives (reapplyFields). */
+  private writeField(key: string, value: unknown): void {
+    const bits = key.match(/^(session|player):(.+):(note|starred|pack|tags|left)$/);
+    if (bits) {
+      const [, kind, id, field] = bits as unknown as [string, "session" | "player", string, string];
+      if (kind === "session") {
+        if (!this.sessionRow(id)) return;
+        if (field === "note") this.writeSessionFields(id, { note: typeof value === "string" ? value : null });
+        else if (field === "starred") this.writeSessionFields(id, { starred: value === true });
+        else if (field === "pack") this.writeSessionFields(id, { packCode: typeof value === "string" ? value : null });
+        else if (field === "tags") this.writeTags(id, asStrings(value));
+        else if (field === "left") this.writeLeftSettled(id, value === true);
+      } else if (field === "note") this.writePlayerNote(id, typeof value === "string" ? value : null);
+      else if (field === "tags") this.writePlayerTags(id, asStrings(value));
+      return;
+    }
+    if (key.startsWith("pack:")) {
+      const v = value as { name?: unknown; type?: unknown } | null;
+      if (v && typeof v.name === "string" && (v.type === "offense" || v.type === "defense")) this.putPackRaw(key.slice(5), v.name, v.type);
+      return;
+    }
+    if (key === "setting:knownTeammates") {
+      const ids = asStrings(value);
+      this.writeKnownTeammates(ids);
+      this.onRemoteTeammates?.(ids);
+    }
+  }
+
+  private putPackRaw(code: string, name: string, type: "offense" | "defense"): void {
+    this.db.prepare("INSERT OR REPLACE INTO packs (code, name, type) VALUES (?, ?, ?)").run(code, name, type);
+  }
+
+  /** Writes the versions held for a match that was just saved for the first time. */
+  private reapplyFields(sessionId: string): void {
+    const prefix = `session:${sessionId}:`;
+    const rows = this.db.prepare("SELECT key, value FROM field_versions WHERE substr(key, 1, ?) = ?").all(prefix.length, prefix) as { key: string; value: string }[];
+    for (const r of rows) this.writeField(r.key, JSON.parse(r.value));
+  }
+
+  /** Every field with a value now, for giving data from before sync existed its first versions. */
+  userFields(): { key: string; value: unknown }[] {
+    const out: { key: string; value: unknown }[] = [];
+    for (const r of this.db.prepare("SELECT id, note, starred, pack_code, left_settled FROM sessions WHERE note IS NOT NULL OR starred = 1 OR pack_code IS NOT NULL OR left_settled = 1").all() as {
+      id: string;
+      note: string | null;
+      starred: number;
+      pack_code: string | null;
+      left_settled: number;
+    }[]) {
+      if (r.note !== null) out.push({ key: `session:${r.id}:note`, value: r.note });
+      if (r.starred) out.push({ key: `session:${r.id}:starred`, value: true });
+      if (r.pack_code !== null) out.push({ key: `session:${r.id}:pack`, value: r.pack_code });
+      if (r.left_settled) out.push({ key: `session:${r.id}:left`, value: true });
+    }
+    for (const [id, tags] of this.allSessionTags()) out.push({ key: `session:${id}:tags`, value: tags });
+    for (const r of this.db.prepare("SELECT primary_id, note FROM player_notes").all() as { primary_id: string; note: string }[]) out.push({ key: `player:${r.primary_id}:note`, value: r.note });
+    for (const [id, tags] of this.allPlayerTags()) out.push({ key: `player:${id}:tags`, value: tags });
+    for (const p of this.packs()) out.push({ key: `pack:${p.code}`, value: { name: p.name, type: p.type } });
+    return out;
   }
 
   /** Every tag in use, with how many matches have it, most used first. */
@@ -1134,6 +1243,13 @@ export class StatsDb {
 
   /** A player's note; null or blank removes it. */
   setPlayerNote(primaryId: string, note: string | null): void {
+    const before = this.playerNote(primaryId);
+    this.writePlayerNote(primaryId, note);
+    const after = this.playerNote(primaryId);
+    if (before !== after) this.fields.edit(`player:${primaryId}:note`, after);
+  }
+
+  private writePlayerNote(primaryId: string, note: string | null): void {
     if (note === null || !note.trim()) this.stmt("DELETE FROM player_notes WHERE primary_id = ?").run(primaryId);
     else this.stmt("INSERT INTO player_notes (primary_id, note) VALUES (?, ?) ON CONFLICT(primary_id) DO UPDATE SET note = excluded.note").run(primaryId, note);
   }
@@ -1153,6 +1269,12 @@ export class StatsDb {
 
   /** Replace a player's tags, tidied like a match's (see setTags). */
   setPlayerTags(primaryId: string, tags: readonly string[]): void {
+    const before = this.playerTags(primaryId);
+    const after = this.writePlayerTags(primaryId, tags);
+    if (!sameList(before, after)) this.fields.edit(`player:${primaryId}:tags`, after);
+  }
+
+  private writePlayerTags(primaryId: string, tags: readonly string[]): string[] {
     const byKey = new Map<string, string>();
     for (const t of tags.map((t) => t.trim().replace(/\s+/g, " ")).filter(Boolean)) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
     const used = this.db.prepare("SELECT tag FROM player_tags WHERE tag = ? AND primary_id != ? LIMIT 1");
@@ -1167,6 +1289,7 @@ export class StatsDb {
       this.db.exec("ROLLBACK");
       throw e;
     }
+    return this.playerTags(primaryId);
   }
 
   /** Player tags in use, most used first (suggestions). */
@@ -1185,6 +1308,18 @@ export class StatsDb {
   }
 
   updateSession(id: string, fields: { packCode?: string | null; note?: string | null; starred?: boolean }): boolean {
+    const before = this.sessionRow(id);
+    if (!before) return false;
+    this.writeSessionFields(id, fields);
+    const after = this.sessionRow(id);
+    if (!after) return false;
+    if (after.starred !== before.starred) this.fields.edit(`session:${id}:starred`, !!after.starred);
+    if (after.pack_code !== before.pack_code) this.fields.edit(`session:${id}:pack`, after.pack_code);
+    if (after.note !== before.note) this.fields.edit(`session:${id}:note`, after.note);
+    return true;
+  }
+
+  private writeSessionFields(id: string, fields: { packCode?: string | null; note?: string | null; starred?: boolean }): void {
     const sets: string[] = [];
     const args: (string | number | null)[] = [];
     if (fields.starred !== undefined) {
@@ -1199,9 +1334,7 @@ export class StatsDb {
       sets.push("note = ?");
       args.push(fields.note);
     }
-    if (!sets.length) return this.sessionRow(id) !== null;
-    const r = this.db.prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`).run(...args, id);
-    return Number(r.changes) > 0;
+    if (sets.length) this.db.prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ?`).run(...args, id);
   }
 
   /**
@@ -1210,6 +1343,14 @@ export class StatsDb {
    * "left early". Kept across re-ingest. A tied score settles nothing.
    */
   setLeftSettled(id: string, on: boolean): "ok" | "not found" | "not left" | "tied" {
+    const was = (this.db.prepare("SELECT left_settled FROM sessions WHERE id = ?").get(id) as { left_settled: number } | undefined)?.left_settled ?? 0;
+    const result = this.writeLeftSettled(id, on);
+    const now = (this.db.prepare("SELECT left_settled FROM sessions WHERE id = ?").get(id) as { left_settled: number } | undefined)?.left_settled ?? 0;
+    if (result === "ok" && now !== was) this.fields.edit(`session:${id}:left`, !!now);
+    return result;
+  }
+
+  private writeLeftSettled(id: string, on: boolean): "ok" | "not found" | "not left" | "tied" {
     const r = this.db.prepare("SELECT kind, outcome, left_settled, my_team, score_blue, score_orange FROM sessions WHERE id = ?").get(id) as
       | { kind: string; outcome: string | null; left_settled: number; my_team: number | null; score_blue: number | null; score_orange: number | null }
       | undefined;
@@ -1235,9 +1376,15 @@ export class StatsDb {
   }
 
   putPack(code: string, name: string, type: "offense" | "defense"): void {
+    const before = this.db.prepare("SELECT name, type FROM packs WHERE code = ?").get(code) as { name: string; type: string } | undefined;
     this.db.prepare("INSERT OR REPLACE INTO packs (code, name, type) VALUES (?, ?, ?)").run(code, name, type);
+    if (!before || before.name !== name || before.type !== type) this.fields.edit(`pack:${code}`, { name, type });
   }
 }
+
+const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
 
 /** The result a match's score shows for my team; null when tied or unknown. */
 function settledOutcome(myTeam: number | null, blue: number | null, orange: number | null): "win" | "loss" | null {

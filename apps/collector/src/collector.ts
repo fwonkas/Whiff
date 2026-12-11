@@ -23,6 +23,7 @@ import { ReplayAnalyzer } from "./replay-analyzer.ts";
 import { SubtrWorker, type SubtrWorkerOptions } from "./subtr/pool.ts";
 import { configView, dashboardAddresses, writeSettingsPatch, type DesktopHooks } from "./settings.ts";
 import { loadConfig } from "./config.ts";
+import { SyncAgent, testSyncConnection } from "./sync-agent.ts";
 
 /** Changes are gathered this long before open dashboards are told to fetch again. */
 const CHANGE_BROADCAST_MS = 500;
@@ -361,6 +362,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       db.setRecordCasual(recordCasual);
       service.invalidateAll();
     }
+    if (p.syncUrl !== undefined || p.syncToken !== undefined) syncAgent?.settingsChanged();
     if (p.ballchasingUpload !== undefined) uploadOn = cfg.ballchasingUpload;
     if (p.ballchasingUploads !== undefined) uploadRules = cfg.ballchasingUploads;
     if (p.ballchasingToken !== undefined || p.ballchasingUpload !== undefined || p.ballchasingUploads !== undefined || p.replayDirs !== undefined) {
@@ -420,7 +422,40 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     return { ok: true, status: "launching" };
   };
   let replayLeadSeconds = opts.replayLeadSeconds ?? DEFAULT_REPLAY_LEAD_SECONDS;
+  // Sync with a Whiff service, when the settings name one.
+  const settingsPath = opts.settingsFile;
+  const syncAgent = settingsPath
+    ? new SyncAgent({
+        db,
+        settings: () => {
+          const c = loadConfig(settingsPath);
+          return c.syncUrl && c.syncToken ? { url: c.syncUrl, token: c.syncToken } : null;
+        },
+        knownTeammates: () => loadConfig(settingsPath).knownTeammates.map((t) => t.primaryId),
+        onRemoteChange: () => service.invalidateAll(),
+        log: (m) => log(m),
+      })
+    : null;
+  // Known teammates edited on the service: the settings file follows (keeping the names it has).
+  if (settingsPath)
+    db.onRemoteTeammates = (ids) => {
+      const names = new Map(loadConfig(settingsPath).knownTeammates.map((t) => [t.primaryId, t.name]));
+      void patchSettings({ knownTeammates: ids.map((primaryId) => ({ primaryId, name: names.get(primaryId) })) });
+    };
   const app = createApi({
+    sync:
+      syncAgent && settingsPath
+        ? {
+            status: () => syncAgent.status(),
+            test: (url, token) => {
+              const c = loadConfig(settingsPath);
+              const u = url ?? c.syncUrl;
+              const t = token ?? c.syncToken;
+              return u && t ? testSyncConnection(u, t) : Promise.resolve({ ok: false as const, reason: "enter the service's address and a token" });
+            },
+            now: () => syncAgent.syncNow(),
+          }
+        : undefined,
     service,
     settings: () => ({
       replayLeadSeconds,
@@ -490,6 +525,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       if (ok) {
         log(`deleted match ${id}`);
         service.invalidateAll();
+        syncAgent?.dataChanged();
       }
       return ok;
     },
@@ -536,6 +572,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
   // every cache invalidation, gathered for a moment (a run of uploads is one message).
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   service.onChange(() => {
+    if (syncAgent && db.fields.pending(1).length) syncAgent.editsChanged();
     if (changeTimer) return;
     changeTimer = setTimeout(() => {
       changeTimer = undefined;
@@ -558,6 +595,8 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       service.invalidateReplayStatus();
     }
   }, DATA_VERSION_POLL_MS);
+
+  syncAgent?.start();
 
   // --- sessions ------------------------------------------------------------
   /**
@@ -593,6 +632,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
         return;
       }
       service.invalidate(s.id, s.matchGuid);
+      syncAgent?.dataChanged();
       log(`saved ${s.kind} session ${s.id}${s.outcome ? ` (${s.outcome})` : ""}`);
       lastSession = { kind: s.kind, startedAt: s.startedAt, outcome: s.outcome };
       notify();
@@ -878,6 +918,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       clearInterval(uploadTimer);
       clearInterval(analyzeTimer);
       clearInterval(dataVersionTimer);
+      syncAgent?.stop();
       clearTimeout(changeTimer);
       await subtrWorker?.close();
       backfill.stop("collector stopping");

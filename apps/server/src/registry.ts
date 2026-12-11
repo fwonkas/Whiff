@@ -53,6 +53,7 @@ export class UserRegistry {
     if (!u) {
       const dir = this.dirOf(userId);
       const db = new StatsDb(join(dir, "whiff.db"));
+      db.fields.device = "web";
       const service = new StatsService(db, { replayDirs: [join(dir, "replays")] });
       const api = createApi({ service, gameConnected: () => false, settings: () => SERVER_SETTINGS, analysis: (id) => analysisFor(service, db, id) });
       this.open.set(userId, (u = { dir, db, service, api }));

@@ -1,6 +1,7 @@
 import type { LoginBody, MeResponse } from "./auth.ts";
 import type { CreateDeviceBody, CreatedDevice, DevicesResponse } from "./sync.ts";
 import type { FreeplayQuery, PatchPlayerBody, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
+import type { SyncStatus, SyncTestResponse } from "./sync.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
 import type { ReplayActionResponse, ReplaysResponse, BallchasingFetchResponse, LaunchGameResponse, ReplayGotoResponse, ReplayAnalysisResponse, ReviewResponse, SettingsResponse } from "./responses.ts";
 import type {
@@ -116,6 +117,9 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     teammateSuggestions: () => get<TeammateSuggestion[]>("/api/config/teammates"),
     meCandidates: () => get<MeCandidate[]>("/api/config/me-candidates"),
     testBallchasing: (token?: string) => request<BallchasingTestResponse>("POST", "/api/config/ballchasing-test", token ? { token } : {}),
+    syncStatus: () => get<SyncStatus>("/api/sync/status"),
+    testSync: (url?: string, token?: string) => request<SyncTestResponse>("POST", "/api/sync/test", { url, token }),
+    syncNow: () => request<SyncStatus>("POST", "/api/sync/now"),
     pickFolder: (title: string, defaultPath?: string) => request<{ ok: true; path: string | null }>("POST", "/api/config/pick-folder", { title, defaultPath }),
     restartApp: () => request<{ ok: true }>("POST", "/api/app/restart"),
     openInApp: (what: OpenTarget) => request<{ ok: true }>("POST", "/api/app/open", { what }),

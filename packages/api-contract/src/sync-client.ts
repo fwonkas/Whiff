@@ -3,6 +3,9 @@ import {
   SYNC_SCHEMA_VERSION,
   type BallchasingBody,
   type DeletedBody,
+  type FieldChangesResponse,
+  type FieldEditsBody,
+  type FieldEditsResult,
   type ReplayAnalysisBody,
   type ReplayAnalysisIndex,
   type SessionBundle,
@@ -48,6 +51,10 @@ export function createSyncClient(baseUrl: string, token: string, fetchImpl: type
     putAnalysis: (body: ReplayAnalysisBody) => request<SyncCount>("POST", "/replay-analysis", body),
     putBallchasing: (body: BallchasingBody) => request<SyncCount>("POST", "/ballchasing", body),
     putDeleted: (body: DeletedBody) => request<SyncCount>("POST", "/deleted", body),
+    /** Edits made here (notes, tags, stars...). */
+    putEdits: (body: FieldEditsBody) => request<FieldEditsResult>("POST", "/edits", body),
+    /** Edits made on the service or other devices after sequence number `since`. */
+    changes: (since: number, limit = 500) => request<FieldChangesResponse>("GET", `/changes?since=${since}&limit=${limit}`),
   };
 }
 export type SyncClient = ReturnType<typeof createSyncClient>;

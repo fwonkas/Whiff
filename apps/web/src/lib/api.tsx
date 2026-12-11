@@ -33,6 +33,7 @@ export const keys = {
   replays: () => ["rl", "replays"] as const,
   meCandidates: () => ["rl", "config", "me-candidates"] as const,
   appUpdate: () => ["rl", "app-update"] as const,
+  sync: () => ["rl", "sync"] as const,
   tags: () => ["rl", "tags"] as const,
   players: () => ["rl", "players"] as const,
   player: (id: string) => ["rl", "player", id] as const,
@@ -206,6 +207,7 @@ export function usePatchConfig() {
       }
       queryClient.setQueryData(keys.config(), r.config);
       cacheUi(r.config.ui);
+      if (patch.syncUrl !== undefined || patch.syncToken !== undefined) void queryClient.invalidateQueries({ queryKey: keys.sync() });
       if (patch.knownTeammates || patch.myPrimaryIds || patch.practiceGameSpeed !== undefined || patch.replayDirs !== undefined) {
         void queryClient.invalidateQueries({ queryKey: keys.all, predicate: (q) => q.queryKey[1] !== "config" });
         if (patch.myPrimaryIds) void queryClient.invalidateQueries({ queryKey: keys.meCandidates() });
@@ -220,6 +222,35 @@ export function usePatchConfig() {
 export function useMeCandidates(enabled: boolean) {
   const api = useApi();
   return useQuery({ queryKey: keys.meCandidates(), queryFn: () => api.meCandidates(), enabled });
+}
+
+/** The sync with a Whiff service: polled while something is happening or someone is looking. */
+export function useSyncStatus(enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.sync(),
+    queryFn: () => api.syncStatus(),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.state === "syncing" ? 1_000 : 5_000),
+  });
+}
+
+export function useTestSync() {
+  const api = useApi();
+  return useMutation({ mutationFn: (v: { url?: string; token?: string }) => api.testSync(v.url, v.token).catch(refusal) });
+}
+
+export function useSyncNow() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.syncNow(),
+    onSuccess: (status) => {
+      qc.setQueryData(keys.sync(), status);
+      // Edits from the service may have changed what's on screen.
+      void qc.invalidateQueries({ queryKey: keys.all, predicate: (q) => q.queryKey[1] !== "sync" });
+    },
+  });
 }
 
 export function useTestBallchasing() {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { z } from "zod";
-import { OpenTarget, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PatchPlayerBody, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
+import { OpenTarget, type SyncStatus, type SyncTestResponse, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PatchPlayerBody, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
 import type { StatsService } from "./service.ts";
 
 export interface ApiOptions {
@@ -32,6 +32,12 @@ export interface ApiOptions {
     stopBackfill(): void;
     setBackfillQuit(on: boolean): void;
     fetchFromBallchasing(): ReplayActionResponse;
+  };
+  /** Sync with a Whiff service (desktop app). */
+  sync?: {
+    status(): SyncStatus;
+    test(url?: string, token?: string): Promise<SyncTestResponse>;
+    now(): Promise<SyncStatus>;
   };
   /** The settings screen. Absent without a settings file. */
   config?: {
@@ -79,7 +85,7 @@ function sameOrigin(c: Context): boolean {
 const invalid = (c: Context, error: z.ZodError) => c.json({ error: "invalid request", details: z.flattenError(error) }, 400);
 
 /** The read API, plus the two small writes (pack tags and notes). */
-export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, config, replays, analysis }: ApiOptions) {
+export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, config, replays, analysis, sync }: ApiOptions) {
   const app = new Hono();
 
   app.use("/api/*", async (c, next) => {
@@ -146,6 +152,19 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     const body = z.object({ token: z.string().trim().min(1).optional() }).safeParse((await c.req.json().catch(() => ({}))) ?? {});
     if (!body.success) return invalid(c, body.error);
     return c.json(await config.testBallchasing(body.data.token));
+  });
+  app.get("/api/sync/status", (c) => (sync ? c.json(sync.status()) : c.json({ error: "sync is set up in the desktop app" }, 503)));
+  app.post("/api/sync/test", async (c) => {
+    if (!sync) return c.json({ error: "sync is set up in the desktop app" }, 503);
+    if (!fromThisPc(c)) return notHere(c);
+    const body = z.object({ url: z.string().trim().min(1).optional(), token: z.string().trim().min(1).optional() }).safeParse((await c.req.json().catch(() => ({}))) ?? {});
+    if (!body.success) return invalid(c, body.error);
+    return c.json(await sync.test(body.data.url, body.data.token));
+  });
+  app.post("/api/sync/now", async (c) => {
+    if (!sync) return c.json({ error: "sync is set up in the desktop app" }, 503);
+    if (!fromThisPc(c)) return notHere(c);
+    return c.json(await sync.now());
   });
   app.post("/api/config/pick-folder", async (c) => {
     if (!config?.pickFolder) return c.json({ ok: false, reason: "only the desktop app can show a folder picker" }, 503);

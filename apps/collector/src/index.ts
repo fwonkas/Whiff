@@ -20,3 +20,6 @@ export * from "./replay-header.ts";
 export * from "./replay-remote.ts";
 export * from "./service.ts";
 export * from "./api.ts";
+export * from "./fields.ts";
+export * from "./sync-push.ts";
+export * from "./sync-agent.ts";

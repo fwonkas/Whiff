@@ -3,9 +3,12 @@ import { z } from "zod";
 import {
   BallchasingBody,
   DeletedBody,
+  FieldEditsBody,
   ReplayAnalysisBody,
   SessionBundle,
   SYNC_SCHEMA_VERSION,
+  type FieldChangesResponse,
+  type FieldEditsResult,
   type ReplayAnalysisIndex,
   type SessionHashes,
   type SyncCount,
@@ -30,8 +33,8 @@ export function ensureSyncTables(data: UserData): void {
 
 /**
  * The /sync endpoints the desktop app talks to. Game data goes one way, PC to
- * service: the service's copy of a session is replaced by the one pushed. (The
- * fields a person edits, notes and tags and stars, are not here yet.)
+ * service: the service's copy of a session is replaced by the one pushed. The
+ * fields a person edits (notes, tags, stars...) go both ways: /edits and /changes.
  */
 export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () => number = Date.now): Hono<SyncEnv> {
   const app = new Hono<SyncEnv>();
@@ -50,7 +53,8 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
 
   app.get("/hello", (c) => {
     const user = c.get("user");
-    return c.json({ schemaVersion: SYNC_SCHEMA_VERSION, username: user.username, sessions: dataFor(user.id).db.countSessions() } satisfies SyncHello);
+    const data = dataFor(user.id);
+    return c.json({ schemaVersion: SYNC_SCHEMA_VERSION, username: user.username, sessions: data.db.countSessions(), fieldSeq: data.db.fields.lastSeq() } satisfies SyncHello);
   });
 
   app.get("/sessions", (c) => {
@@ -121,6 +125,25 @@ export function createSyncRoutes(dataFor: (userId: string) => UserData, now: () 
     sql.exec("DELETE FROM session_tags WHERE session_id NOT IN (SELECT id FROM sessions); DELETE FROM sync_sessions WHERE id NOT IN (SELECT id FROM sessions)");
     data.service.invalidateAll();
     return c.json({ count: r.data.keys.length } satisfies SyncCount);
+  });
+
+  // Notes, tags, stars and the rest of what a person edits go both ways.
+  app.post("/edits", async (c) => {
+    const r = await parse(c.req.raw, FieldEditsBody);
+    if (r.error) return c.json(r.error, r.error.status);
+    const data = dataFor(c.get("user").id);
+    const result = data.db.applyRemote(r.data.changes.map((ch) => ({ key: ch.key, value: ch.value, updatedAt: ch.updatedAt, device: ch.device })));
+    if (result.applied) data.service.invalidateAll();
+    return c.json(result satisfies FieldEditsResult);
+  });
+
+  app.get("/changes", (c) => {
+    const since = Math.max(0, Math.floor(Number(c.req.query("since") ?? 0)) || 0);
+    const limit = Math.min(1000, Math.max(1, Math.floor(Number(c.req.query("limit") ?? 500)) || 500));
+    const fields = dataFor(c.get("user").id).db.fields;
+    const rows = fields.since(since, limit + 1);
+    const page = rows.slice(0, limit);
+    return c.json({ changes: page, last: page.at(-1)?.seq ?? since, more: rows.length > limit } satisfies FieldChangesResponse);
   });
 
   return app;

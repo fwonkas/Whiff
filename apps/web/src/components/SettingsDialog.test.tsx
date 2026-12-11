@@ -40,6 +40,8 @@ const config: ConfigResponse = {
   ballchasingUpload: true,
   ballchasingUploads: DEFAULT_UPLOAD_RULES,
   ballchasingTokenSet: false,
+  syncUrl: null,
+  syncTokenSet: false,
   shortcuts: { backfill: "CommandOrControl+Alt+B", pause: "CommandOrControl+Alt+P", dashboard: "CommandOrControl+Alt+D", replayAgain: "CommandOrControl+Alt+R", starReplay: "CommandOrControl+Alt+S" },
   shortcutsUnavailable: [],
   notifications: { launch: true, replays: true, matchHistory: true, recording: true, stars: true },
@@ -59,14 +61,18 @@ function renderAt(url: string, extra: { canQuitGame?: boolean; replays?: Replays
     summary: vi.fn(async () => ({ matches: 0, record: { wins: 0, losses: 0, abandoned: 0 }, solo: { wins: 0, losses: 0, abandoned: 0 }, partied: { wins: 0, losses: 0, abandoned: 0 }, byTeamSize: {}, practiceSeconds: 0, firstStartedAt: null, lastStartedAt: null })),
     config: vi.fn(async () => current),
     patchConfig: vi.fn(async (p: ConfigPatch) => {
-      const { ballchasingToken, ballchasingUploads, ...rest } = p;
+      const { ballchasingToken, syncToken, ballchasingUploads, ...rest } = p;
       const uploads = { ...current.ballchasingUploads };
       for (const [k, r] of Object.entries(ballchasingUploads ?? {})) uploads[k as keyof typeof uploads] = { ...uploads[k as keyof typeof uploads], ...r };
       current = { ...current, ...rest, ballchasingUploads: uploads, ui: { ...current.ui, ...p.ui }, shortcuts: { ...current.shortcuts!, ...p.shortcuts } } as ConfigResponse;
       if (ballchasingToken !== undefined) current = { ...current, ballchasingTokenSet: ballchasingToken !== null };
+      if (syncToken !== undefined) current = { ...current, syncTokenSet: syncToken !== null };
       return { ok: true as const, config: current };
     }),
     testBallchasing: vi.fn(async () => ({ ok: true as const, name: "me", tier: null })),
+    syncStatus: vi.fn(async () => (current.syncUrl && current.syncTokenSet ? { state: "idle" as const, username: "joe", queued: 2, lastSyncAt: Date.now() } : { state: "off" as const, queued: 0 })),
+    testSync: vi.fn(async () => ({ ok: true as const, username: "joe", sessions: 1219 })),
+    syncNow: vi.fn(async () => ({ state: "idle" as const, username: "joe", queued: 0, lastSyncAt: Date.now() })),
     replays: vi.fn(async () => extra.replays ?? replaysData),
     startBackfill: vi.fn(async () => ({ ok: true, queued: 2 })),
     stopBackfill: vi.fn(async () => ({ ok: true })),
@@ -167,6 +173,32 @@ describe("Play in the header", () => {
     expect(await within(dialog).findByRole("heading", { name: "Missing replays" })).toBeInTheDocument();
     await userEvent.click(await within(dialog).findByRole("button", { name: "Get missing replays" }));
     expect(api.fetchMissingFromBallchasing).toHaveBeenCalled();
+  });
+});
+
+describe("Whiff service", () => {
+  it("saves the address and a token, tests the connection and shows where the sync is", async () => {
+    const { api } = renderAt("/sessions#settings/service");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    expect(await within(dialog).findByText("Not set up.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Sync now" })).toBeDisabled();
+
+    const address = within(dialog).getByRole("textbox", { name: "Address" });
+    await userEvent.type(address, "https://whiff.example.com{Enter}");
+    expect(api.patchConfig).toHaveBeenCalledWith({ syncUrl: "https://whiff.example.com" });
+
+    await userEvent.type(within(dialog).getByLabelText("Token"), "whiff_abc");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(api.patchConfig).toHaveBeenCalledWith({ syncToken: "whiff_abc" });
+    expect(await within(dialog).findByText(/Up to date as joe/)).toHaveTextContent("2 edits are waiting to be sent");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Test connection" }));
+    expect(await within(dialog).findByText("Works: signed in as joe, 1219 matches there.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sync now" }));
+    expect(api.syncNow).toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    expect(api.patchConfig).toHaveBeenLastCalledWith({ syncUrl: null, syncToken: null });
   });
 });
 

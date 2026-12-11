@@ -163,6 +163,15 @@ export const ConfigPatch = z
     recordCasual: z.boolean(),
     /** null removes it. Never sent back. */
     ballchasingToken: z.string().trim().min(1).nullable(),
+    /** The Whiff service's address (https://...); null turns sync off. */
+    syncUrl: z
+      .string()
+      .trim()
+      .url()
+      .refine((u) => /^https?:\/\//i.test(u), "an http or https address")
+      .nullable(),
+    /** A device token from the service's Devices page; null removes it. Never sent back. */
+    syncToken: z.string().trim().min(1).max(200).nullable(),
     /** Upload saved replays (only does anything with a key), by kind of match. */
     ballchasingUpload: z.boolean(),
     ballchasingUploads: z.object({ ranked: RulePatch, casual: RulePatch, tournament: RulePatch, private: RulePatch }).partial().strict(),
@@ -211,6 +220,8 @@ export interface ConfigResponse {
   replayLeadSeconds: number;
   recordCasual: boolean;
   ballchasingTokenSet: boolean;
+  syncUrl: string | null;
+  syncTokenSet: boolean;
   ballchasingUpload: boolean;
   ballchasingUploads: UploadRules;
   shortcuts: Record<ShortcutAction, string | null> | null;

@@ -8,11 +8,13 @@ import {
   type ConfigResponse,
   type NotificationKind,
   type ShortcutAction,
+  type SyncStatus,
   type UiSettings,
   type UploadKind,
   type UploadVisibility,
 } from "@rl/api-contract";
-import { useConfig, useOpenInApp, usePatchConfig, usePickFolder, useRestartApp, useTestBallchasing } from "../lib/api.tsx";
+import { useConfig, useOpenInApp, usePatchConfig, usePickFolder, useRestartApp, useSyncNow, useSyncStatus, useTestBallchasing, useTestSync } from "../lib/api.tsx";
+import { HelpTip } from "./HelpTip.tsx";
 import { BallchasingFetch, ReplaysOverview } from "./ReplayPanels.tsx";
 import styles from "./SettingsDialog.module.css";
 
@@ -30,6 +32,7 @@ export const SETTINGS_TABS = [
   { id: "shortcuts", label: "Shortcuts", desktop: true },
   { id: "notifications", label: "Notifications", desktop: true },
   { id: "ballchasing", label: "Ballchasing" },
+  { id: "service", label: "Whiff service", desktop: true },
   { id: "data", label: "Data & network" },
   { id: "advanced", label: "Advanced", desktop: true },
 ] as const;
@@ -149,6 +152,8 @@ function Panel({ tab, ...props }: PanelProps & { tab: SettingsTab }) {
       return <NotificationsPanel {...props} />;
     case "ballchasing":
       return <BallchasingPanel {...props} />;
+    case "service":
+      return <ServicePanel {...props} />;
     case "data":
       return <DataPanel {...props} />;
     case "advanced":
@@ -684,6 +689,89 @@ function NotificationsPanel({ config, save }: PanelProps) {
           options={[3, 5, 8, 10].map((n) => ({ value: n, label: `${n} matches before` }))}
         />
       </Row>
+    </Section>
+  );
+}
+
+function describeSync(s: SyncStatus): string {
+  const queued = s.queued ? ` ${s.queued} ${s.queued === 1 ? "edit is" : "edits are"} waiting to be sent.` : "";
+  switch (s.state) {
+    case "off":
+      return "Not set up.";
+    case "syncing":
+      return s.firstPush ? `Sending your matches: ${s.firstPush.done} of ${s.firstPush.total}.` : "Syncing…";
+    case "error":
+      return `Couldn’t sync: ${s.error}.${queued} It tries again by itself.`;
+    case "idle":
+      return `Up to date${s.username ? ` as ${s.username}` : ""}${s.lastSyncAt ? `, ${new Date(s.lastSyncAt).toLocaleTimeString()}` : ""}.${queued}`;
+  }
+}
+
+function ServicePanel({ config, save }: PanelProps) {
+  const id = useId();
+  const [token, setToken] = useState("");
+  const status = useSyncStatus();
+  const test = useTestSync();
+  const now = useSyncNow();
+  const on = !!config.syncUrl && config.syncTokenSet;
+  const result = test.data;
+  return (
+    <Section
+      title="Whiff service"
+      hint={
+        <>
+          Keep your matches, notes, tags and stars in step with your own Whiff service, so you can see them from anywhere. Create a token on the service’s Devices page.{" "}
+          <HelpTip about="syncing">
+            Matches go up to the service; notes, tags, stars and known teammates go both ways, and the latest edit wins (the other one is kept). Deleting a match stays in this app. Your recordings and replays stay on this PC.
+          </HelpTip>
+        </>
+      }
+    >
+      <Row label="Address" hint="Like https://whiff.example.com" htmlFor={`${id}-url`}>
+        <TextField id={`${id}-url`} mono value={config.syncUrl ?? ""} placeholder="https://…" onCommit={(v) => save({ syncUrl: v || null })} />
+      </Row>
+      <Row label="Token" hint={config.syncTokenSet ? "Saved. Enter a new one to replace it." : "None saved."} htmlFor={`${id}-token`}>
+        <div className={styles.actions}>
+          <input
+            id={`${id}-token`}
+            type="password"
+            className={`${styles.input} num`}
+            value={token}
+            autoComplete="off"
+            placeholder={config.syncTokenSet ? "••••••••" : "whiff_…"}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <Button
+            kind="primary"
+            disabled={!token.trim()}
+            onClick={() => {
+              save({ syncToken: token.trim() });
+              setToken("");
+            }}
+          >
+            Save
+          </Button>
+        </div>
+      </Row>
+      <div className={styles.actions}>
+        <Button onClick={() => test.mutate({ token: token.trim() || undefined })} disabled={test.isPending || (!config.syncUrl && !on)}>
+          {test.isPending ? "Checking…" : "Test connection"}
+        </Button>
+        <Button onClick={() => now.mutate()} disabled={!on || now.isPending}>
+          {now.isPending ? "Syncing…" : "Sync now"}
+        </Button>
+        {(config.syncUrl || config.syncTokenSet) && (
+          <Button kind="danger" onClick={() => save({ syncUrl: null, syncToken: null })}>
+            Turn off
+          </Button>
+        )}
+        <span className={styles.small} role="status">
+          {test.isError ? `Couldn’t check: ${test.error.message}` : result?.ok ? `Works: signed in as ${result.username}, ${result.sessions} matches there.` : result ? `Didn’t work: ${result.reason}.` : ""}
+        </span>
+      </div>
+      <p className="muted" role="status">
+        {status.data ? describeSync(status.data) : status.isError ? "Couldn’t read the sync status." : ""}
+      </p>
     </Section>
   );
 }

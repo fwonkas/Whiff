@@ -141,7 +141,7 @@ describe("who may call what", () => {
   });
 
   it("says who the token is for and which schema the service speaks", async () => {
-    expect(await asJson(await call("/sync/hello", { headers: bearer(alice.sync.token) }))).toEqual({ schemaVersion: SYNC_SCHEMA_VERSION, username: "alice", sessions: 0 });
+    expect(await asJson(await call("/sync/hello", { headers: bearer(alice.sync.token) }))).toEqual({ schemaVersion: SYNC_SCHEMA_VERSION, username: "alice", sessions: 0, fieldSeq: 0 });
   });
 });
 

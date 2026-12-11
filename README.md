@@ -90,6 +90,7 @@ Open them from the gear in the dashboard's header, or **Settings…** in the tra
 | Shortcuts | The keyboard shortcuts |
 | Notifications | Which notifications show, and how early the Match History warning comes |
 | Ballchasing | Your ballchasing.com API key and upload rules, and getting back replays you didn't save |
+| Whiff service | Sync with your own Whiff service: its address and a token, test connection, sync now, and where the sync is |
 | Data & network | The data folder, the port, and opening the dashboard from other devices |
 | Advanced | The settings file and log, and pages still being built |
 
@@ -106,6 +107,10 @@ The raw recordings are everything the game sent, and the database is rebuilt fro
 ### On your phone
 
 The dashboard is a web page, served by Whiff on your PC at `http://localhost:49200`. To open it from your phone or another computer on the same network, turn on network access under Settings → Data & network, which then lists the addresses to use. Anyone on your network can then see your stats and send replay commands to the game, so leave it off on networks you don't trust.
+
+### Whiff service (optional)
+
+If you run a Whiff service (the self-hosted server), Settings → Whiff service connects this app to it: paste its address and a token made on the service's Devices page, then **Test connection**. Whiff sends your matches there, and your notes, tags, stars, known teammates and training packs follow you both ways: change one here or in the browser and the other side has it within a minute. If you change the same thing in both places, the later edit wins and the other is kept in the field's history. The first time, everything on this PC goes up, which can take a while; the page shows how far it is. If the service can't be reached, Whiff keeps your edits and sends them when it can. Your recordings and replays stay on this PC, and deleting a match is still done here.
 
 ### ballchasing.com
 

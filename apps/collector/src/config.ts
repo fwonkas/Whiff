@@ -39,6 +39,9 @@ const ConfigFile = z.object({
   allowLan: z.boolean().default(false),
   /** API key from ballchasing.com/upload, for downloading replays of recorded matches that have none saved. */
   ballchasingToken: z.string().optional(),
+  /** The Whiff service to sync with, and a device token for it. */
+  syncUrl: z.string().optional(),
+  syncToken: z.string().optional(),
   /** Upload saved replays to ballchasing (only with an API key). */
   ballchasingUpload: z.boolean().default(true),
   /** Which kinds of match upload, who can see them and the group they join. */

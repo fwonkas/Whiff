@@ -58,7 +58,7 @@ export function writeSettingsPatch(path: string, patch: ConfigPatch): Record<str
   const { startAtLogin: _handledByDesktop, ...rest } = patch;
   for (const [key, value] of Object.entries(rest)) {
     if (value === undefined) continue;
-    if (value === null && (key === "ballchasingToken" || key === "replayDirs" || key === "practiceGameSpeed")) {
+    if (value === null && (key === "ballchasingToken" || key === "syncUrl" || key === "syncToken" || key === "replayDirs" || key === "practiceGameSpeed")) {
       delete file[key];
     } else if (key === "ballchasingUploads") {
       // Two levels: each kind's settings merge into what's there.
@@ -123,6 +123,8 @@ export function configView(
     ballchasingUpload: cfg.ballchasingUpload,
     ballchasingUploads: cfg.ballchasingUploads,
     ballchasingTokenSet: typeof file.ballchasingToken === "string" && file.ballchasingToken.trim() !== "",
+    syncUrl: typeof file.syncUrl === "string" && file.syncUrl.trim() !== "" ? file.syncUrl : null,
+    syncTokenSet: typeof file.syncToken === "string" && file.syncToken.trim() !== "",
     shortcuts: shortcuts
       ? (Object.fromEntries(SHORTCUT_ACTIONS.map((a) => [a, shortcuts.configured[a] ?? null])) as Record<ShortcutAction, string | null>)
       : null,

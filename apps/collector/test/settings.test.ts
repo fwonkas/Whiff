@@ -45,6 +45,21 @@ describe("settings", () => {
     expect(JSON.stringify(view)).not.toContain("secret");
   });
 
+  it("keeps the sync token out of the view, reports the sync status and stops when the token is removed", async () => {
+    const { api, settingsFile } = await start({ syncUrl: "http://127.0.0.1:9", syncToken: "whiff_secret" });
+    const view = await api.config();
+    expect(view).toMatchObject({ syncUrl: "http://127.0.0.1:9", syncTokenSet: true });
+    expect(JSON.stringify(view)).not.toContain("whiff_secret");
+    // Nothing answers at that address: the agent says so, and says it will retry.
+    await expect.poll(async () => (await api.syncStatus()).state, { timeout: 5_000 }).toBe("error");
+    expect((await api.syncStatus()).error).toMatch(/couldn't reach/);
+    expect(await api.testSync()).toMatchObject({ ok: false, reason: expect.stringMatching(/couldn't reach/) });
+    await api.patchConfig({ syncToken: null });
+    expect(JSON.parse(readFileSync(settingsFile, "utf8"))).not.toHaveProperty("syncToken");
+    await expect.poll(async () => (await api.syncStatus()).state, { timeout: 5_000 }).toBe("off");
+    expect(await api.testSync()).toMatchObject({ ok: false });
+  });
+
   it("writes changes into the file, keeping what it doesn't know, and applies them", async () => {
     const { api, settingsFile } = await start({ custom: "kept" });
     const r = await api.patchConfig({ replayLeadSeconds: 4, ui: { theme: "light" }, ballchasingToken: "k" });

@@ -43,6 +43,8 @@ export interface SyncHello {
   schemaVersion: number;
   username: string;
   sessions: number;
+  /** The newest sequence number of the edits log; a desktop that remembers a higher one starts over. */
+  fieldSeq?: number;
 }
 
 const ARRAYS = ["players", "goals", "touches", "crossbarHits", "statEvents", "trainingAttempts", "carSummaries", "replayFrames", "boostPickups"] as const;
@@ -107,4 +109,46 @@ export interface SyncSaved {
 }
 export interface SyncCount {
   count: number;
+}
+
+/** What the desktop app's sync with a Whiff service is doing. */
+export interface SyncStatus {
+  /** off: not set up; idle: up to date as of `lastSyncAt`; syncing; error: `error` says why, and it retries. */
+  state: "off" | "idle" | "syncing" | "error";
+  error?: string;
+  username?: string;
+  lastSyncAt?: number;
+  /** Edits made here and not yet sent. */
+  queued: number;
+  /** While the first full send runs. */
+  firstPush?: { done: number; total: number };
+}
+export type SyncTestResponse = { ok: true; username: string; sessions: number } | { ok: false; reason: string };
+
+/**
+ * A field a person edits (note, tags, star...) with when and where it was last
+ * edited. Keys: `session:<id>:note|starred|pack|tags|left`, `player:<id>:note|tags`,
+ * `pack:<code>`, `setting:knownTeammates`. The latest edit wins on both sides.
+ */
+export const FieldChange = z.object({
+  key: z.string().min(1).max(300),
+  value: z.unknown(),
+  updatedAt: z.number().int().nonnegative(),
+  device: z.string().min(1).max(100),
+});
+export type FieldChange = z.infer<typeof FieldChange>;
+export const FieldEditsBody = z.object({ changes: z.array(FieldChange).max(1000) });
+export type FieldEditsBody = z.infer<typeof FieldEditsBody>;
+export interface FieldEditsResult {
+  /** Edits that were the latest and are now in effect on the service. */
+  applied: number;
+  /** Edits the service already had later versions of. */
+  kept: number;
+}
+export interface FieldChangesResponse {
+  changes: (FieldChange & { seq: number })[];
+  /** Ask again with `since` set to this to continue; equal to `since` when there is nothing new. */
+  last: number;
+  /** More changes remain after these. */
+  more: boolean;
 }
