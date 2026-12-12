@@ -25,6 +25,7 @@ import { configView, dashboardAddresses, writeSettingsPatch, type DesktopHooks }
 import { loadConfig } from "./config.ts";
 import { SyncAgent, testSyncConnection } from "./sync-agent.ts";
 import { restoreReplays } from "./sync-replays.ts";
+import { fetchSharedReplay } from "./shared-replay.ts";
 
 /** Changes are gathered this long before open dashboards are told to fetch again. */
 const CHANGE_BROADCAST_MS = 500;
@@ -566,6 +567,19 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     webRoot: opts.webRoot,
     replayGoto: (b) =>
       withLaunch(b.replayId, b.launch ?? false, () => replayControl() ?? remote.goto(b.replayId, b.frame, b.leadSeconds ?? replayLeadSeconds, Date.now(), b.camera)),
+    openShared: async (b) => {
+      const dir = replayDirs.find((d) => existsSync(d)) ?? replayDirs[0];
+      if (!dir) return { ok: false, reason: "no replays folder" };
+      const got = await fetchSharedReplay({ service: b.service, token: b.token, dir });
+      if (!got.ok) return got;
+      if (!got.alreadyHad) {
+        service.invalidateReplayStatus();
+        log(`shared replay ${got.replayId} fetched from ${new URL(b.service).host}`);
+      }
+      return b.frame === undefined
+        ? withLaunch(got.replayId, true, () => replayControl() ?? remote.watch(got.replayId, Date.now()))
+        : withLaunch(got.replayId, true, () => replayControl() ?? remote.goto(got.replayId, b.frame!, b.leadSeconds ?? replayLeadSeconds, Date.now(), "mine"));
+    },
     replayWatch: (replayId, launch) => withLaunch(replayId, launch, () => replayControl() ?? remote.watch(replayId, Date.now())),
     deleteMatch: (id) => {
       const ok = db.deleteMatch(id);

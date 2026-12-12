@@ -12,8 +12,8 @@ function renderShare(initial: ShareInfo[] = []) {
   let shares = [...initial];
   const api = {
     shares: vi.fn(async () => ({ shares })),
-    createShare: vi.fn(async (sessionId: string, days: number | null) => {
-      const s: ShareInfo = { token: TOKEN, sessionId, createdAt: Date.parse("2026-12-12T12:00:00Z"), expiresAt: days ? Date.parse("2026-12-12T12:00:00Z") + days * 86_400_000 : null };
+    createShare: vi.fn(async (sessionId: string, days: number | null, allowReplay = false) => {
+      const s: ShareInfo = { token: TOKEN, sessionId, allowReplay, createdAt: Date.parse("2026-12-12T12:00:00Z"), expiresAt: days ? Date.parse("2026-12-12T12:00:00Z") + days * 86_400_000 : null };
       shares = [s, ...shares];
       return s;
     }),
@@ -42,14 +42,14 @@ describe("Share this match", () => {
     const api = renderShare();
     await userEvent.selectOptions(screen.getByLabelText("Works for"), "7");
     await userEvent.click(screen.getByRole("button", { name: "Make a link" }));
-    expect(api.createShare).toHaveBeenCalledWith("m1", 7);
+    expect(api.createShare).toHaveBeenCalledWith("m1", 7, false);
     const box = (await screen.findByRole("textbox")) as HTMLInputElement;
     expect(box.value).toBe(`${window.location.origin}/s/${TOKEN}`);
     expect(screen.getByText(/Works until/)).toBeTruthy();
   });
 
   it("turns a link off only after confirming", async () => {
-    const api = renderShare([{ token: TOKEN, sessionId: "m1", createdAt: Date.parse("2026-12-12T12:00:00Z"), expiresAt: null }]);
+    const api = renderShare([{ token: TOKEN, sessionId: "m1", createdAt: Date.parse("2026-12-12T12:00:00Z"), expiresAt: null, allowReplay: false }]);
     await userEvent.click(await screen.findByRole("button", { name: /Turn off the link/ }));
     expect(api.revokeShare).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Keep" }));

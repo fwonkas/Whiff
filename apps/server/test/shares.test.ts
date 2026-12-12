@@ -1,9 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ingestRecording } from "@rl/collector";
-import type { ShareInfo, SharedMatch } from "@rl/api-contract";
+import { parseWhiffOpenLink, whiffOpenLink, type ReplayAnalysisResponse, type ShareInfo, type SharedMatch } from "@rl/api-contract";
+import { HeaderWriter } from "../../collector/test/replay-header-writer.ts";
+import { adoptReplay } from "../src/replays.ts";
 import { fixture, ME } from "../../collector/test/fixtures.ts";
 import { createServerApp, type ServerApp } from "../src/app.ts";
 import type { ServerConfig } from "../src/config.ts";
@@ -132,5 +135,126 @@ describe("share links", () => {
     let last = 0;
     for (let i = 0; i < 32; i++) last = (await call(`/api/shared/${"B".repeat(21)}${i % 10}`)).status;
     expect(last).toBe(429);
+  });
+});
+
+describe("replay on a share link", () => {
+  const REPLAY_ID = "C3".repeat(16);
+  /** A file with a real replay header for this match, then the analysis the desktop app would have pushed (with the real Epic IDs in it). */
+  const addReplay = () => {
+    const data = registry.get(aliceId);
+    const guid = data.service.session(matchId)!.matchGuid!;
+    const body = new HeaderWriter()
+      .u32(868).u32(34).u32(12)
+      .str("TAGame.Replay_Soccar_TA")
+      .prop("NumFrames", "IntProperty", (w) => w.u32(5210))
+      .prop("MatchGUID", "StrProperty", (w) => w.str(guid))
+      .prop("Date", "StrProperty", (w) => w.str("2026-11-02 06-39-12"))
+      .prop("MatchType", "NameProperty", (w) => w.str("Online"))
+      .str("None")
+      .bytes();
+    const out = new Uint8Array(8 + body.length + 16);
+    new DataView(out.buffer).setUint32(0, body.length, true);
+    out.set(body, 8);
+    mkdirSync(join(data.dir, "replays"), { recursive: true });
+    writeFileSync(join(data.dir, "replays", `${REPLAY_ID}.replay`), out);
+    adoptReplay(data, REPLAY_ID, () => clock);
+    const players = data.service.detail(matchId)!.players;
+    const metrics = (p: (typeof players)[number]) => ({
+      primaryId: p.key,
+      name: p.name,
+      team: (p.team === 1 ? 1 : 0) as 0 | 1,
+      liveSeconds: 200,
+      positioning: { firstMan: 0.3, secondMan: 0.3, lastBack: 0.4, mostForward: 0.2, shadowSeconds: 4 },
+      boost: { average: 40, empty: 0.1, full: 0.1, collected: 900, overfill: 10, stolen: 50, used: 800, bigPads: 12, smallPads: 40, steals: 5 },
+      challenges: { fifties: { won: 1, lost: 1, even: 0 }, kickoffs: { won: 1, lost: 0, even: 0 }, beatenToBall: 3, wonRace: 4, whiffs: 2, touches: 20 },
+      demos: { inflicted: 0, taken: 0 },
+      concededAsLastBack: 0,
+    });
+    const me = players.find((p) => p.isMe)!;
+    const other = players.find((p) => !p.isMe)!;
+    data.db.saveReplayAnalysis(REPLAY_ID, "test", {
+      analysis: {
+        analyzer: "test",
+        replayId: REPLAY_ID,
+        matchGuid: guid,
+        mapName: null,
+        teamSize: 2,
+        score: null,
+        players: players.map(metrics),
+        moments: [{ kind: "beaten", frame: 900, time: 30, matchTime: 30, player: me.key, other: other.key }],
+      },
+    });
+    return { me, other, players };
+  };
+
+  it("shows the analysis with made-up labels in place of every player ID", async () => {
+    const { players } = addReplay();
+    const share = await make();
+    const res = await call(`/api/shared/${share.token}/analysis`);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const r = JSON.parse(text) as ReplayAnalysisResponse;
+    expect(r.state).toBe("ready");
+    if (r.state !== "ready") return;
+    for (const p of players) expect(text).not.toContain(p.key);
+    expect(text).not.toContain("Epic|");
+    expect(text).not.toContain(REPLAY_ID);
+    expect(r.analysis.players.map((p) => p.primaryId)).toEqual(players.map((_, i) => `p${i + 1}`));
+    expect(r.analysis.moments[0]!.player).toMatch(/^p\d+$/);
+    const match = (await (await call(`/api/shared/${share.token}`)).json()) as SharedMatch;
+    // The same labels as the scoreboard, so the page can match them up.
+    expect(match.players.map((p) => p.key)).toEqual(r.analysis.players.map((p) => p.primaryId));
+    expect((await call(`/api/shared/${"A".repeat(22)}/analysis`)).status).toBe(404);
+  });
+
+  it("hands out the replay file only when the link allows it, and says so in the match", async () => {
+    addReplay();
+    const closed = await make();
+    expect(closed.allowReplay).toBe(false);
+    expect(((await (await call(`/api/shared/${closed.token}`)).json()) as SharedMatch).replay).toBeNull();
+    expect((await call(`/api/shared/${closed.token}/replay`)).status).toBe(404);
+
+    const open = await make({ sessionId: matchId, allowReplay: true });
+    expect(open.allowReplay).toBe(true);
+    const view = (await (await call(`/api/shared/${open.token}`)).json()) as SharedMatch;
+    expect(view.replay).not.toBeNull();
+    expect(view.moments.length).toBeGreaterThan(0);
+    const file = await call(`/api/shared/${open.token}/replay`);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("x-whiff-replay-id")).toBe(REPLAY_ID);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.headers.get("x-whiff-sha256"));
+    // Revoked: gone.
+    await as(aliceCookie, `/api/shares/${open.token}`, "DELETE");
+    expect((await call(`/api/shared/${open.token}/replay`)).status).toBe(404);
+  });
+
+  it("offers no replay when the service doesn't hold the file", async () => {
+    const open = await make({ sessionId: matchId, allowReplay: true });
+    expect(((await (await call(`/api/shared/${open.token}`)).json()) as SharedMatch).replay).toBeNull();
+    expect((await call(`/api/shared/${open.token}/replay`)).status).toBe(404);
+  });
+});
+
+describe("whiff:// links", () => {
+  const token = "T".repeat(22);
+  it("round-trips and refuses anything malformed", () => {
+    const link = whiffOpenLink({ service: "https://whiff.example.com", token, frame: 1200, leadSeconds: 5 });
+    expect(parseWhiffOpenLink(link)).toEqual({ service: "https://whiff.example.com", token, frame: 1200, leadSeconds: 5 });
+    expect(parseWhiffOpenLink(whiffOpenLink({ service: "http://127.0.0.1:8080", token }))).toEqual({ service: "http://127.0.0.1:8080", token });
+    for (const bad of [
+      "https://whiff.example.com/?token=" + token,
+      `whiff://other?service=https://x.test&token=${token}`,
+      `whiff://open?service=file:///etc/passwd&token=${token}`,
+      `whiff://open?service=https://user:pw@x.test&token=${token}`,
+      `whiff://open?service=https://x.test&token=short`,
+      `whiff://open?service=https://x.test&token=${token}&frame=-1`,
+      `whiff://open?service=https://x.test&token=${token}&frame=1.5`,
+      `whiff://open?service=https://x.test&token=${token}&lead=999`,
+      "whiff://open",
+      "not a url",
+    ])
+      expect(parseWhiffOpenLink(bad), bad).toBeNull();
   });
 });

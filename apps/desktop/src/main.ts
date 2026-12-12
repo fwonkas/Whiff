@@ -36,6 +36,7 @@ import {
   MATCH_HISTORY_WARN_LAST,
   type RunningCollector,
 } from "@rl/collector";
+import { parseWhiffOpenLink } from "@rl/api-contract";
 import { checkStatsApi, turnOnStatsApi, type StatsApiCheck } from "./stats-api.ts";
 
 /**
@@ -52,6 +53,10 @@ const OLD_NAME = "RL Stats Lab";
 const UPDATE_CHECK_MS = 6 * 3_600_000;
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// whiff://open?… links: the Watch buttons on a shared match page. A dev run (npm run desktop) would register Electron itself, so only an installed app does.
+if (app.isPackaged) app.setAsDefaultProtocolClient("whiff");
+/** A link that arrived before the collector was up. */
+let pendingLink: string | null = process.argv.find((a) => a.startsWith("whiff:")) ?? null;
 app.setAppUserModelId(APP_ID);
 
 /** %APPDATA%\Whiff: the config, window size and logs (Electron's default for the product name). */
@@ -260,6 +265,45 @@ async function quitGame(): Promise<boolean> {
 /** How long after launching to check that the game is sending stats. */
 const LAUNCH_CHECK_MS = 3 * 60_000;
 let launching = false;
+
+/**
+ * A whiff://open link from a shared page. Its address is whatever the page said,
+ * so the app names the host and asks before it downloads anything; the file must
+ * also check out (see fetchSharedReplay) and never replaces one already here.
+ */
+async function openWhiffLink(link: string): Promise<void> {
+  if (!collector) {
+    pendingLink = link;
+    return;
+  }
+  const open = parseWhiffOpenLink(link);
+  if (!open) {
+    log(`ignored a malformed whiff:// link`);
+    return;
+  }
+  const host = new URL(open.service).host;
+  const { response } = await showDialog({
+    type: "question",
+    title: APP_NAME,
+    message: `Open a replay shared from ${host}?`,
+    detail: `Whiff will download the replay file from ${host} into your Rocket League replays folder and open it${open.frame !== undefined ? " at the moment you picked" : ""}. Only continue if you trust whoever sent the link.`,
+    buttons: ["Open it", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  try {
+    const res = await fetch(`http://127.0.0.1:${collector.port}/api/replay/open-shared`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ service: open.service, token: open.token, frame: open.frame, leadSeconds: open.leadSeconds }),
+    });
+    const r = (await res.json()) as { ok: boolean; reason?: string };
+    if (!r.ok) await showDialog({ type: "error", title: APP_NAME, message: "Couldn't open the shared replay.", detail: r.reason ?? "unknown reason" });
+  } catch (e) {
+    await showDialog({ type: "error", title: APP_NAME, message: "Couldn't open the shared replay.", detail: String(e) });
+  }
+}
 
 /** A dialog over the focused window (the dashboard, when the launch came from there). */
 function showDialog(options: Electron.MessageBoxOptions) {
@@ -1133,6 +1177,11 @@ async function start() {
         notify(APP_NAME, "Recognized your player. Your games are being recorded; confirm it's you in the dashboard.", "recording");
       },
     });
+    if (pendingLink) {
+      const link = pendingLink;
+      pendingLink = null;
+      setTimeout(() => void openWhiffLink(link), 1500).unref();
+    }
   } catch (e) {
     log(`couldn't start: ${String(e)}`);
     const inUse = (e as NodeJS.ErrnoException).code === "EADDRINUSE";
@@ -1169,7 +1218,16 @@ async function start() {
   }
 }
 
-app.on("second-instance", () => openDashboard());
+app.on("second-instance", (_e, argv) => {
+  const link = argv.find((a) => a.startsWith("whiff:"));
+  if (link) void openWhiffLink(link);
+  else openDashboard();
+});
+// macOS delivers a whiff:// link as an event, possibly before the app is ready.
+app.on("open-url", (e, url) => {
+  e.preventDefault();
+  void openWhiffLink(url);
+}); 
 // A tray app: no windows, and closing none of them should quit.
 app.on("window-all-closed", () => {});
 app.on("before-quit", (e) => {

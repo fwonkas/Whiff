@@ -520,7 +520,7 @@ export function useCreateShare(sessionId: string) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (expiresInDays: number | null) => api.createShare(sessionId, expiresInDays),
+    mutationFn: ({ days, allowReplay }: { days: number | null; allowReplay: boolean }) => api.createShare(sessionId, days, allowReplay),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...keys.all, "shares", sessionId] }),
   });
 }

@@ -113,6 +113,20 @@ export function storageUsed(data: UserData): { recordingsBytes: number; replaysB
   return { recordingsBytes: total(join(data.dir, "recordings")), replaysBytes: total(replayDir(data)) };
 }
 
+/** A stored replay file as a response (with its checksum), or null when this user doesn't have it. */
+export function replayFileResponse(data: UserData, id: string): Response | null {
+  const row = data.db.db.prepare("SELECT size, sha256 FROM sync_replays WHERE replay_id = ?").get(id) as { size: number; sha256: string } | undefined;
+  if (!row) return null;
+  let stream: ReturnType<typeof createReadStream>;
+  try {
+    statSync(join(replayDir(data), `${id}.replay`));
+    stream = createReadStream(join(replayDir(data), `${id}.replay`));
+  } catch {
+    return null;
+  }
+  return new Response(Readable.toWeb(stream) as ReadableStream, { headers: { "content-type": "application/octet-stream", "content-length": String(row.size), "x-whiff-sha256": row.sha256, "x-whiff-replay-id": id, "cache-control": "no-store" } });
+}
+
 export function mountReplayRoutes(app: Hono<SyncEnv>, dataFor: (userId: string) => UserData, now: () => number): void {
   app.get("/replays", (c) => {
     const data = dataFor(c.get("user").id);
@@ -133,17 +147,7 @@ export function mountReplayRoutes(app: Hono<SyncEnv>, dataFor: (userId: string) 
   app.get("/replays/:id", (c) => {
     const id = c.req.param("id").toUpperCase();
     if (!REPLAY_FILE_ID.test(id)) return c.json({ error: "not a replay id" }, 400);
-    const data = dataFor(c.get("user").id);
-    const row = data.db.db.prepare("SELECT size, sha256 FROM sync_replays WHERE replay_id = ?").get(id) as { size: number; sha256: string } | undefined;
-    if (!row) return c.json({ error: "no such replay" }, 404);
-    let stream: ReturnType<typeof createReadStream>;
-    try {
-      statSync(join(replayDir(data), `${id}.replay`));
-      stream = createReadStream(join(replayDir(data), `${id}.replay`));
-    } catch {
-      return c.json({ error: "no such replay" }, 404);
-    }
-    return new Response(Readable.toWeb(stream) as ReadableStream, { headers: { "content-type": "application/octet-stream", "content-length": String(row.size), "x-whiff-sha256": row.sha256, "cache-control": "no-store" } });
+    return replayFileResponse(dataFor(c.get("user").id), id) ?? c.json({ error: "no such replay" }, 404);
   });
 
   app.put("/replays/:id", async (c) => {

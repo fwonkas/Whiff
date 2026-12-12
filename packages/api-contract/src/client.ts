@@ -74,10 +74,12 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     revokeDevice: (id: string) => request<null>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
     /** Share links (service only): the ones for a match, make one, stop one. */
     shares: (sessionId: string) => get<SharesResponse>(`/api/shares?sessionId=${encodeURIComponent(sessionId)}`),
-    createShare: (sessionId: string, expiresInDays: number | null) => request<ShareInfo>("POST", "/api/shares", { sessionId, expiresInDays }),
+    createShare: (sessionId: string, expiresInDays: number | null, allowReplay = false) => request<ShareInfo>("POST", "/api/shares", { sessionId, expiresInDays, allowReplay }),
     revokeShare: (token: string) => request<null>("DELETE", `/api/shares/${encodeURIComponent(token)}`),
     /** The match behind a share link (no sign-in). */
     sharedMatch: (token: string) => get<SharedMatch>(`/api/shared/${encodeURIComponent(token)}`),
+    /** The shared match's replay analysis, player IDs made up (no sign-in). */
+    sharedAnalysis: (token: string) => get<ReplayAnalysisResponse>(`/api/shared/${encodeURIComponent(token)}/analysis`),
     /** The service's ballchasing token, for downloading replays you keep on it (service only). */
     serviceBallchasing: () => get<ServiceBallchasing>("/api/service/ballchasing"),
     setServiceBallchasing: (token: string) => request<ServiceBallchasing>("PUT", "/api/service/ballchasing", { token }),

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { z } from "zod";
-import { OpenTarget, type SyncStatus, type SyncTestResponse, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PatchPlayerBody, PutPackBody, ReplayGotoBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
+import { OpenTarget, type SyncStatus, type SyncTestResponse, type AppUpdate, type AppUpdateResponse, type ReplayActionResponse, type ReplaysResponse, type BallchasingFetchResponse, type BallchasingTestResponse, ConfigPatch, type ConfigPatchResponse, type ConfigResponse, type TeammateSuggestion, type MeCandidate, PatchSessionBody, PlaySessionsQuery, FreeplayQuery, PatchPlayerBody, PutPackBody, ReplayGotoBody, OpenSharedBody, type LaunchGameResponse, type ReplayAnalysisResponse, type ReplayGotoResponse, type SettingsResponse, SessionsQuery, SummaryQuery, TrendsQuery, type HealthResponse } from "@rl/api-contract";
 import type { StatsService } from "./service.ts";
 
 export interface ApiOptions {
@@ -13,6 +13,8 @@ export interface ApiOptions {
   webRoot?: string;
   /** Jump to a frame in a saved replay in the game. Absent when there's no game connection to drive. */
   replayGoto?: (body: ReplayGotoBody) => ReplayGotoResponse | Promise<ReplayGotoResponse>;
+  /** Fetch the replay behind a share link, then open it (at a frame, when the link names one). */
+  openShared?: (body: OpenSharedBody) => Promise<ReplayGotoResponse>;
   /** Open a saved replay in the game, from the start. */
   replayWatch?: (replayId: string, launch: boolean) => ReplayGotoResponse | Promise<ReplayGotoResponse>;
   /** Delete a match (and its replay playbacks) from the database; the raw log stays. */
@@ -89,7 +91,7 @@ function sameOrigin(c: Context): boolean {
 const invalid = (c: Context, error: z.ZodError) => c.json({ error: "invalid request", details: z.flattenError(error) }, 400);
 
 /** The read API, plus the two small writes (pack tags and notes). */
-export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, fetchFromService, config, replays, analysis, sync, replayKeep }: ApiOptions) {
+export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, openShared, deleteMatch, settings, launchGame, fetchReplay, fetchFromService, config, replays, analysis, sync, replayKeep }: ApiOptions) {
   const app = new Hono();
 
   app.use("/api/*", async (c, next) => {
@@ -257,6 +259,16 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     if (!body.success) return invalid(c, body.error);
     if (!replayWatch) return c.json({ ok: false, reason: "replay control isn't available" } satisfies ReplayGotoResponse, 503);
     const r = await replayWatch(body.data.replayId, body.data.launch ?? false);
+    return c.json(r, r.ok ? 202 : 409);
+  });
+
+  // Only this PC: the link's address is whatever a web page said, so the desktop app confirms it first and then calls this.
+  app.post("/api/replay/open-shared", async (c) => {
+    if (!fromThisPc(c)) return c.json({ ok: false, reason: "only the PC running Whiff can open a shared replay" } satisfies ReplayGotoResponse, 403);
+    const body = OpenSharedBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return invalid(c, body.error);
+    if (!openShared) return c.json({ ok: false, reason: "replay control isn't available" } satisfies ReplayGotoResponse, 503);
+    const r = await openShared(body.data);
     return c.json(r, r.ok ? 202 : 409);
   });
 

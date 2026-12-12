@@ -50,6 +50,14 @@
         ]
       }
     ],
+    "protocols": [
+      {
+        "name": "Whiff",
+        "schemes": [
+          "whiff"
+        ]
+      }
+    ],
     "npmRebuild": false,
     "win": {
       "target": [

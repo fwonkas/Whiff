@@ -122,6 +122,15 @@ export const ReplayGotoBody = z.object({
 });
 export type ReplayGotoBody = z.infer<typeof ReplayGotoBody>;
 
+/** Open a replay from a share link: fetch its file, then watch it or jump to a frame. */
+export const OpenSharedBody = z.object({
+  service: z.string().max(200),
+  token: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  frame: z.number().int().nonnegative().optional(),
+  leadSeconds: z.number().min(0).max(60).optional(),
+});
+export type OpenSharedBody = z.infer<typeof OpenSharedBody>;
+
 export const PutPackBody = z.object({
   name: z.string().trim().min(1).max(80),
   type: PackType,

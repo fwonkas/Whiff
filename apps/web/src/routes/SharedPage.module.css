@@ -1,0 +1,5 @@
+/* The window never scrolls (styles.css), so the page scrolls inside this, like the app's content area. */
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+}

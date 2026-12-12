@@ -73,6 +73,9 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX shares_user ON shares(user_id, session_id);
   `,
+  `
+  ALTER TABLE shares ADD COLUMN allow_replay INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The server's own database: accounts and login sessions. Game data is in each user's own database. */

@@ -16,6 +16,8 @@ const match = (): SharedMatch =>
     touches: [],
     teamSize: 2,
     mvpKey: "p1",
+    moments: [],
+    replay: null,
   }) as unknown as SharedMatch;
 
 afterEach(() => vi.unstubAllGlobals());
@@ -28,14 +30,16 @@ describe("Shared match page", () => {
   });
 
   it("shows the match from the link, with names and no links into the app", async () => {
-    const fetchMock = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify(match()), { status: 200 }));
+    const fetchMock = vi.fn(async (url: string | URL | Request) =>
+      String(url).endsWith("/analysis") ? new Response(JSON.stringify({ state: "no-replay" }), { status: 200 }) : new Response(JSON.stringify(match()), { status: 200 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     render(<SharedPage token={TOKEN} />);
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/3–1/);
     expect(screen.getByText("Origami Box")).toBeTruthy();
     expect(screen.getByText("Rival One")).toBeTruthy();
     expect(screen.queryAllByRole("link")).toHaveLength(0);
-    expect(String(fetchMock.mock.calls[0]![0])).toContain(`/api/shared/${TOKEN}`);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith(`/api/shared/${TOKEN}`))).toBe(true);
   });
 
   it("says plainly when the link doesn't work", async () => {

@@ -7,7 +7,9 @@ import { z } from "zod";
 import { BallchasingClient, BallchasingError } from "@rl/collector";
 import { CreateDeviceBody, CreateShareBody, LoginBody, PutServiceBallchasingBody, type DevicesResponse, type MeResponse, type SharedMatch, type SharesResponse } from "@rl/api-contract";
 import type { BallchasingJob } from "./ballchasing-job.ts";
-import { sharedView, type Shares } from "./shares.ts";
+import { replayFileResponse } from "./replays.ts";
+import { analysisFor } from "./registry.ts";
+import { sharedAnalysis, sharedView, type Shares } from "./shares.ts";
 import type { BallchasingTokens } from "./secrets.ts";
 import { LoginLimiter } from "./auth.ts";
 import type { ServerConfig } from "./config.ts";
@@ -186,14 +188,49 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
       if (misses.retryAfterMs(key) > 0) return c.json({ error: "too many attempts; try again later" }, 429);
       const found = shares.find(c.req.param("token"));
       const view = found ? (() => {
-        const d = registry.get(found.userId).service.detail(found.sessionId);
-        return d ? sharedView(d) : null;
+        const u = registry.get(found.userId);
+        const d = u.service.detail(found.sessionId);
+        if (!d) return null;
+        const r = u.service.review(found.sessionId);
+        // The replay is offered only when the owner allowed it and the service holds the file.
+        const replayId = found.allowReplay && r?.replay?.saved ? r.replay.replayId : null;
+        return sharedView(d, { moments: r?.moments, replayId });
       })() : null;
       if (!view) {
         misses.fail(key);
         return c.json({ error: "not found" }, 404);
       }
       return c.json(view satisfies SharedMatch);
+    });
+    // The analysis of the shared match's replay, with every player ID made up like the scoreboard's.
+    app.get("/api/shared/:token/analysis", (c) => {
+      c.header("Cache-Control", "no-store");
+      const key = `share|${clientAddress(c)}`;
+      if (misses.retryAfterMs(key) > 0) return c.json({ error: "too many attempts; try again later" }, 429);
+      const found = shares.find(c.req.param("token"));
+      const u = found ? registry.get(found.userId) : null;
+      const d = found && u ? u.service.detail(found.sessionId) : null;
+      if (!found || !u || !d) {
+        misses.fail(key);
+        return c.json({ error: "not found" }, 404);
+      }
+      const r = analysisFor(u.service, u.db, found.sessionId) ?? { state: "no-replay" as const };
+      return c.json(sharedAnalysis(r, d));
+    });
+    // The replay file itself, for a Whiff desktop app that opened a whiff:// link. Only when the owner allowed it.
+    app.get("/api/shared/:token/replay", (c) => {
+      c.header("Cache-Control", "no-store");
+      const key = `share|${clientAddress(c)}`;
+      if (misses.retryAfterMs(key) > 0) return c.json({ error: "too many attempts; try again later" }, 429);
+      const found = shares.find(c.req.param("token"));
+      const u = found?.allowReplay ? registry.get(found.userId) : null;
+      const r = found && u ? u.service.review(found.sessionId) : null;
+      const res = u && r?.replay?.saved ? replayFileResponse(u, r.replay.replayId.toUpperCase()) : null;
+      if (!res) {
+        misses.fail(key);
+        return c.json({ error: "not found" }, 404);
+      }
+      return res;
     });
     app.get("/api/shares", (c) => {
       const u = asUser(c);
@@ -207,7 +244,7 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
       if (!body.success) return c.json({ error: "invalid request", details: z.flattenError(body.error) }, 400);
       const detail = registry.get(u.id).service.detail(body.data.sessionId);
       if (!detail || detail.session.kind !== "match") return c.json({ error: "only a match can be shared" }, 404);
-      const share = shares.create(u.id, body.data.sessionId, body.data.expiresInDays ?? null);
+      const share = shares.create(u.id, body.data.sessionId, body.data.expiresInDays ?? null, body.data.allowReplay ?? false);
       return share ? c.json(share, 201) : c.json({ error: "too many share links; revoke some you don't use" }, 409);
     });
     app.delete("/api/shares/:token", (c) => {

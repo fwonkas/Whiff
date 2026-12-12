@@ -68,7 +68,7 @@ export function ReplayAnalysis({
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-function MetricsTable({
+export function MetricsTable({
   analysis,
   players,
   myTeam,
@@ -244,56 +244,7 @@ function Moments({
   const { shown: controlsShown, enabled: watchEnabled } = useWatchControls();
   const [watching, setWatching] = useState<number | null>(null);
   if (!me) return null;
-  const name = (id: string | null) =>
-    id
-      ? (players.find((p) => p.key === id)?.name ??
-        analysis.players.find((p) => p.primaryId === id)?.name ??
-        "someone")
-      : "someone";
-
-  const describe = (
-    m: ReplayMoment,
-  ): { text: string; miss: boolean } | null => {
-    switch (m.kind) {
-      case "whiff":
-        return m.player === me ? { text: "Whiffed", miss: true } : null;
-      case "beaten":
-        if (m.player === me)
-          return { text: `Beaten to the ball by ${name(m.other)}`, miss: true };
-        return m.other === me
-          ? { text: `Beat ${name(m.player)} to the ball`, miss: false }
-          : null;
-      case "fifty":
-        if (m.player !== me) return null;
-        return m.won === false
-          ? { text: `Lost a 50/50 to ${name(m.other)}`, miss: true }
-          : {
-              text: m.won
-                ? `Won a 50/50 against ${name(m.other)}`
-                : `Even 50/50 with ${name(m.other)}`,
-              miss: false,
-            };
-      case "demo":
-        if (m.other === me)
-          return { text: `Demoed by ${name(m.player)}`, miss: true };
-        return m.player === me
-          ? { text: `Demoed ${name(m.other)}`, miss: false }
-          : null;
-      case "conceded-last-back":
-        return m.player === me
-          ? {
-              text: `Conceded while you were last back (${name(m.other)} scored)`,
-              miss: true,
-            }
-          : null;
-      default:
-        return null;
-    }
-  };
-  const mine = analysis.moments.flatMap((m, i) => {
-    const d = describe(m);
-    return d ? [{ ...m, ...d, i }] : [];
-  });
+  const { mine } = reviewMoments(analysis, players, me);
   const shown = onlyMisses ? mine.filter((m) => m.miss) : mine;
   const misses = mine.filter((m) => m.miss).length;
 
@@ -384,4 +335,67 @@ function Moments({
       </p>
     </div>
   );
+}
+
+/**
+ * The moments about one player worth a look, each with a sentence and whether
+ * it was a miss. Pure, so the shared page (where the "player" is whoever shared
+ * the match) words them the same way.
+ */
+export function reviewMoments(
+  analysis: Analysis,
+  players: DetailPlayer[],
+  me: string,
+) {
+  const name = (id: string | null) =>
+    id
+      ? (players.find((p) => p.key === id)?.name ??
+        analysis.players.find((p) => p.primaryId === id)?.name ??
+        "someone")
+      : "someone";
+
+  const describe = (
+    m: ReplayMoment,
+  ): { text: string; miss: boolean } | null => {
+    switch (m.kind) {
+      case "whiff":
+        return m.player === me ? { text: "Whiffed", miss: true } : null;
+      case "beaten":
+        if (m.player === me)
+          return { text: `Beaten to the ball by ${name(m.other)}`, miss: true };
+        return m.other === me
+          ? { text: `Beat ${name(m.player)} to the ball`, miss: false }
+          : null;
+      case "fifty":
+        if (m.player !== me) return null;
+        return m.won === false
+          ? { text: `Lost a 50/50 to ${name(m.other)}`, miss: true }
+          : {
+              text: m.won
+                ? `Won a 50/50 against ${name(m.other)}`
+                : `Even 50/50 with ${name(m.other)}`,
+              miss: false,
+            };
+      case "demo":
+        if (m.other === me)
+          return { text: `Demoed by ${name(m.player)}`, miss: true };
+        return m.player === me
+          ? { text: `Demoed ${name(m.other)}`, miss: false }
+          : null;
+      case "conceded-last-back":
+        return m.player === me
+          ? {
+              text: `Conceded while you were last back (${name(m.other)} scored)`,
+              miss: true,
+            }
+          : null;
+      default:
+        return null;
+    }
+  };
+  const mine = analysis.moments.flatMap((m, i) => {
+    const d = describe(m);
+    return d ? [{ ...m, ...d, i }] : [];
+  });
+  return { mine };
 }

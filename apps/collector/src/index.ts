@@ -26,3 +26,4 @@ export * from "./sync-push.ts";
 export * from "./sync-agent.ts";
 export * from "./sync-recordings.ts";
 export * from "./sync-replays.ts";
+export * from "./shared-replay.ts";
