@@ -71,15 +71,15 @@ export class BallchasingJob {
     for (const id of this.registry.opened()) await this.runFor(id);
   }
 
-  runFor(userId: string): Promise<void> {
+  runFor(userId: string, force = false): Promise<void> {
     const prev = this.running.get(userId);
     if (prev) return prev;
-    const p = this.run(userId).finally(() => this.running.delete(userId));
+    const p = this.run(userId, force).finally(() => this.running.delete(userId));
     this.running.set(userId, p);
     return p;
   }
 
-  private async run(userId: string): Promise<void> {
+  private async run(userId: string, force: boolean): Promise<void> {
     const token = this.tokens.get(userId);
     if (!token) return;
     const log = this.opts.log ?? (() => {});
@@ -87,12 +87,28 @@ export class BallchasingJob {
     const dir = replayDir(data);
     const have = new Set(listSavedReplays([dir]).flatMap((r) => (r.matchGuid ? [r.matchGuid.toUpperCase()] : [])));
     const now = this.now();
+    let kept = 0;
+    let there = 0;
+    let recent = 0;
     const missing = data.db.liveMatchesForReplays().filter((m) => {
-      if (data.db.keepOnService(m.matchGuid) !== true || have.has(m.matchGuid)) return false;
+      if (data.db.keepOnService(m.matchGuid) !== true) return false;
+      kept++;
+      if (have.has(m.matchGuid)) {
+        there++;
+        return false;
+      }
       const checked = data.db.ballchasingCheck(m.matchGuid);
-      return !checked || checked.found || now - checked.checkedAt > RETRY_MS;
+      if (!force && checked && !checked.found && now - checked.checkedAt <= RETRY_MS) {
+        recent++;
+        return false;
+      }
+      return true;
     });
-    if (!missing.length) return;
+    if (!missing.length) {
+      const note = `${kept} replay(s) marked to keep; ${there} already on the service${recent ? `; ${recent} not on ballchasing when last asked (asked again after 6 hours)` : ""}`;
+      this.status.set(userId, { lastRunAt: this.now(), lastFound: 0, lastError: null, lastNote: note });
+      return;
+    }
     log(`ballchasing: looking for ${missing.length} kept replay(s)`);
     try {
       const outcomes = await fetchMissingReplays(new BallchasingClient(token, this.opts.fetch), missing, dir, { sleep: this.opts.sleep });
@@ -106,11 +122,11 @@ export class BallchasingJob {
           adoptReplay(data, o.replayId, () => this.now());
         }
       }
-      this.status.set(userId, { lastRunAt: this.now(), lastFound: found, lastError: null });
+      this.status.set(userId, { lastRunAt: this.now(), lastFound: found, lastError: null, lastNote: `looked for ${missing.length}, downloaded ${found}${found < missing.length ? " (the rest aren't on ballchasing, or didn't match a match here by arena, score and time)" : ""}` });
       log(`ballchasing: downloaded ${found} of ${missing.length}`);
     } catch (e) {
       const error = e instanceof BallchasingError ? e.message : `couldn't reach ballchasing (${String(e)})`;
-      this.status.set(userId, { lastRunAt: this.now(), lastFound: 0, lastError: error });
+      this.status.set(userId, { lastRunAt: this.now(), lastFound: 0, lastError: error, lastNote: null });
       log(`ballchasing: ${error}`);
     }
   }

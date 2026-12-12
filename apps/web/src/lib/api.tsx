@@ -496,6 +496,15 @@ export function useSetServiceBallchasing() {
   });
 }
 
+export function useRunServiceBallchasing() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.runServiceBallchasing(),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...keys.all, "service-ballchasing"] }),
+  });
+}
+
 export function useRevokeDevice() {
   const api = useApi();
   const queryClient = useQueryClient();

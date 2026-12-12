@@ -74,6 +74,8 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     /** The service's ballchasing token, for downloading replays you keep on it (service only). */
     serviceBallchasing: () => get<ServiceBallchasing>("/api/service/ballchasing"),
     setServiceBallchasing: (token: string) => request<ServiceBallchasing>("PUT", "/api/service/ballchasing", { token }),
+    /** Look for kept replays now, asking ballchasing again even for matches it recently didn't have. */
+    runServiceBallchasing: () => request<ServiceBallchasing>("POST", "/api/service/ballchasing/run"),
     clearServiceBallchasing: () => request<ServiceBallchasing>("DELETE", "/api/service/ballchasing"),
     settings: () => get<SettingsResponse>("/api/settings"),
     sessions: (q: Partial<SessionsQuery> = {}) => get<SessionsResponse>("/api/sessions", q),

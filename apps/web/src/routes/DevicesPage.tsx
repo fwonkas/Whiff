@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { ApiError, type CreatedDevice, type DeviceInfo, type DeviceScope } from "@rl/api-contract";
-import { useCreateDevice, useDevices, useRevokeDevice, useServiceBallchasing, useSetServiceBallchasing } from "../lib/api.tsx";
+import { useCreateDevice, useDevices, useRevokeDevice, useRunServiceBallchasing, useServiceBallchasing, useSetServiceBallchasing } from "../lib/api.tsx";
 import { formatDay, formatTime } from "../lib/format.ts";
 import styles from "./DevicesPage.module.css";
 
@@ -94,6 +94,7 @@ function Device({ device }: { device: DeviceInfo }) {
 function BallchasingKey() {
   const { data } = useServiceBallchasing();
   const save = useSetServiceBallchasing();
+  const run = useRunServiceBallchasing();
   const [token, setToken] = useState("");
   const id = useId();
   return (
@@ -116,6 +117,11 @@ function BallchasingKey() {
           Save key
         </button>
         {data?.set && (
+          <button type="button" className={styles.plain} disabled={run.isPending} onClick={() => run.mutate()}>
+            {run.isPending ? "Looking…" : "Look for kept replays now"}
+          </button>
+        )}
+        {data?.set && (
           <button type="button" className={styles.plain} disabled={save.isPending} onClick={() => save.mutate(null)}>
             Remove key
           </button>
@@ -123,8 +129,14 @@ function BallchasingKey() {
       </div>
       <p className={styles.help} role="status">
         {data?.set ? "A key is saved." : "No key saved."}
-        {data?.set && data.lastRunAt !== null && (data.lastError ? ` The last attempt failed: ${data.lastError}.` : ` Last looked ${when(data.lastRunAt)}; downloaded ${data.lastFound}.`)}
+        {data?.set && data.lastRunAt !== null && (data.lastError ? ` The last attempt failed: ${data.lastError}.` : ` Last looked ${when(data.lastRunAt)}: ${data.lastNote ?? `downloaded ${data.lastFound}`}.`)}
+        {data?.set && data.lastRunAt === null && " Nothing has been looked for yet."}
       </p>
+      {run.isError && (
+        <p className={styles.error} role="alert">
+          {reason(run.error)}
+        </p>
+      )}
       {save.isError && (
         <p className={styles.error} role="alert">
           {reason(save.error)}

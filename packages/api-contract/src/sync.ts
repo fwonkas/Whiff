@@ -42,6 +42,8 @@ export interface ServiceBallchasing {
   /** Replays downloaded in that run, and the problem if it stopped. */
   lastFound: number;
   lastError: string | null;
+  /** What that run saw, e.g. how many kept replays there were and why some were skipped. */
+  lastNote?: string | null;
 }
 export const PutServiceBallchasingBody = z.object({ token: z.string().trim().min(1).max(200) });
 export type PutServiceBallchasingBody = z.infer<typeof PutServiceBallchasingBody>;

@@ -103,7 +103,7 @@ describe("Devices", () => {
     await userEvent.type(field, "bc-key-123");
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     expect(api.setServiceBallchasing).toHaveBeenCalledWith("bc-key-123");
-    expect(await screen.findByText("A key is saved.")).toBeTruthy();
+    expect(await screen.findByText(/A key is saved\./)).toBeTruthy();
     expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
     await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
     expect(api.clearServiceBallchasing).toHaveBeenCalled();

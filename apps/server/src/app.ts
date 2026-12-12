@@ -195,6 +195,13 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
       bc.job.schedule(u.id, 0);
       return c.json(bc.job.statusOf(u.id));
     });
+    app.post("/api/service/ballchasing/run", async (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      if (!bc.tokens.has(u.id)) return c.json({ error: "no ballchasing key is saved" }, 400);
+      await bc.job.runFor(u.id, true);
+      return c.json(bc.job.statusOf(u.id));
+    });
     app.delete("/api/service/ballchasing", (c) => {
       const u = asUser(c);
       if (!("id" in u)) return u;

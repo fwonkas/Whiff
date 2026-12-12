@@ -184,6 +184,16 @@ describe("the service's ballchasing download", () => {
     const asked = calls.length;
     await job.runFor(aliceId);
     expect(calls.length).toBe(asked);
+    // It says why it did nothing, and "look now" asks again regardless.
+    expect(job.statusOf(aliceId).lastNote).toMatch(/1 replay\(s\) marked to keep.*not on ballchasing when last asked/);
+    ballchasing = real;
+    const now = await web("/api/service/ballchasing/run", "POST");
+    expect(now.status).toBe(200);
+    expect(hasFile()).toBe(true);
+    const { removeReplay: drop } = await import("../src/replays.ts");
+    drop(data, REPLAY_ID);
+    ballchasing = (url) => (url.includes("/replays?") ? new Response(JSON.stringify({ list: [] }), { status: 200 }) : real(url));
+    data.db.recordBallchasingCheck(guid, false);
     clock += 7 * 3_600_000;
     ballchasing = real;
     await job.runFor(aliceId);
