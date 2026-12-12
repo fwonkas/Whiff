@@ -510,6 +510,30 @@ export function useSetServiceBallchasing() {
   });
 }
 
+/** The working share links of one match (service only). */
+export function useShares(sessionId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: [...keys.all, "shares", sessionId], queryFn: () => api.shares(sessionId), enabled });
+}
+
+export function useCreateShare(sessionId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (expiresInDays: number | null) => api.createShare(sessionId, expiresInDays),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...keys.all, "shares", sessionId] }),
+  });
+}
+
+export function useRevokeShare(sessionId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => api.revokeShare(token),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: [...keys.all, "shares", sessionId] }),
+  });
+}
+
 export function useRunServiceBallchasing() {
   const api = useApi();
   const queryClient = useQueryClient();

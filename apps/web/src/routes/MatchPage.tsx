@@ -7,13 +7,14 @@ import { ReplayReview } from "../components/ReplayReview.tsx";
 import { StarToggle } from "../components/StarToggle.tsx";
 import panels from "../components/ReplayPanels.module.css";
 import { MatchNotes } from "../components/match/MatchNotes.tsx";
+import { ShareMatch } from "../components/match/ShareMatch.tsx";
 import { TagEditor } from "../components/Tags.tsx";
 import { GoalTimeline } from "../components/match/GoalTimeline.tsx";
 import { ReplayAnalysis } from "../components/match/ReplayAnalysis.tsx";
 import { Scoreboard } from "../components/match/Scoreboard.tsx";
 import { TouchMap } from "../components/match/TouchMap.tsx";
 import styles from "../components/match/match.module.css";
-import { usePatchSession, useSession } from "../lib/api.tsx";
+import { usePatchSession, useSession, useSettings } from "../lib/api.tsx";
 import { arenaName, formatDay, formatMinutes, formatPercent, formatTime, playlistShort, resultLabel, resultWords } from "../lib/format.ts";
 
 /**
@@ -27,6 +28,7 @@ const route = getRouteApi("/sessions/$id");
 export function MatchPage() {
   const { id } = route.useParams();
   const { data, isPending, isError, error } = useSession(id);
+  const settings = useSettings();
   const [selectedGoal, setSelectedGoal] = useState<number | null>(null);
   const navigate = useNavigate();
   // A different match (previous/next): start without a goal chosen.
@@ -103,6 +105,7 @@ export function MatchPage() {
           </div>
           <Scoreboard players={data.players} myTeam={myTeam} mvpKey={mvpKey(data, myTeam)} />
           <ReplayAnalysis sessionId={s.id} players={data.players} myTeam={myTeam} />
+          {settings.data?.server === true && <ShareMatch sessionId={s.id} />}
           <div className={panels.deleteRow}>
             <DeleteMatch
               sessionId={s.id}

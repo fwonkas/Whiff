@@ -9,6 +9,7 @@ import type { ServerConfig } from "./config.ts";
 import { BallchasingJob } from "./ballchasing-job.ts";
 import { UserRegistry } from "./registry.ts";
 import { BallchasingTokens, SecretBox } from "./secrets.ts";
+import { Shares } from "./shares.ts";
 import { ServerDb } from "./serverdb.ts";
 import { Users } from "./users.ts";
 import { join } from "node:path";
@@ -34,7 +35,7 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
   const job = new BallchasingJob(registry, tokens, { log });
   registry.onKeep = (id) => job.schedule(id);
   job.start();
-  const { app, userFromCookies } = createServerApp({ config, users, devices, registry, ballchasing: { tokens, job } });
+  const { app, userFromCookies } = createServerApp({ config, users, devices, registry, ballchasing: { tokens, job }, shares: new Shares(serverDb) });
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host, overrideGlobalObjects: false }) as Server;
   await new Promise<void>((resolve, reject) => {

@@ -62,6 +62,17 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX device_tokens_user ON device_tokens(user_id);
   `,
+  `
+  CREATE TABLE shares (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    session_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    revoked_at INTEGER
+  );
+  CREATE INDEX shares_user ON shares(user_id, session_id);
+  `,
 ];
 
 /** The server's own database: accounts and login sessions. Game data is in each user's own database. */

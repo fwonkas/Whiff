@@ -17,7 +17,8 @@ const COLUMNS = [
   { key: "demos", label: "Demos", short: "D" },
 ] as const;
 
-export function Scoreboard({ players, myTeam, mvpKey }: { players: DetailPlayer[]; myTeam: number | null; mvpKey: string | null }) {
+/** `linkPlayers` off where there is no app around it to link into (a shared match). */
+export function Scoreboard({ players, myTeam, mvpKey, linkPlayers = true }: { players: DetailPlayer[]; myTeam: number | null; mvpKey: string | null; linkPlayers?: boolean }) {
   const teams = [...new Set(players.map((p) => p.team))].sort((a, b) => (a === myTeam ? -1 : b === myTeam ? 1 : a - b));
   return (
     <section className={`card ${styles.card}`} aria-labelledby="scoreboard-title">
@@ -53,7 +54,7 @@ export function Scoreboard({ players, myTeam, mvpKey }: { players: DetailPlayer[
                   <tr key={p.key} data-me={p.isMe || undefined}>
                     <th scope="row" className={styles.nameCol}>
                       <span className={styles.playerName}>
-                        {mine && !p.isMe && !p.isBot ? (
+                        {linkPlayers && mine && !p.isMe && !p.isBot ? (
                           <Link to="/players/$id" params={{ id: p.key }}>
                             {p.name}
                           </Link>

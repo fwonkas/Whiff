@@ -5,8 +5,9 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { BallchasingClient, BallchasingError } from "@rl/collector";
-import { CreateDeviceBody, LoginBody, PutServiceBallchasingBody, type DevicesResponse, type MeResponse } from "@rl/api-contract";
+import { CreateDeviceBody, CreateShareBody, LoginBody, PutServiceBallchasingBody, type DevicesResponse, type MeResponse, type SharedMatch, type SharesResponse } from "@rl/api-contract";
 import type { BallchasingJob } from "./ballchasing-job.ts";
+import { sharedView, type Shares } from "./shares.ts";
 import type { BallchasingTokens } from "./secrets.ts";
 import { LoginLimiter } from "./auth.ts";
 import type { ServerConfig } from "./config.ts";
@@ -49,7 +50,7 @@ function sameOrigin(c: Context): boolean {
   }
 }
 
-export function createServerApp(opts: { config: ServerConfig; users: Users; devices: Devices; registry: UserRegistry; ballchasing?: { tokens: BallchasingTokens; job: BallchasingJob; fetch?: typeof fetch }; limiter?: LoginLimiter; now?: () => number }): ServerApp {
+export function createServerApp(opts: { config: ServerConfig; users: Users; devices: Devices; registry: UserRegistry; ballchasing?: { tokens: BallchasingTokens; job: BallchasingJob; fetch?: typeof fetch }; shares?: Shares; limiter?: LoginLimiter; now?: () => number }): ServerApp {
   const { config, users, devices, registry } = opts;
   const limiter = opts.limiter ?? new LoginLimiter();
   const app = new Hono();
@@ -166,16 +167,59 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
     return auth?.user ?? null;
   };
 
+  /** The signed-in user, or the response to send instead. */
+  const asUser = (c: Context) => {
+    const u = apiUser(c);
+    if (u && "error" in u) return u.error;
+    if (!u) return c.json({ error: "not signed in" }, 401);
+    c.header("Cache-Control", "no-store");
+    return u;
+  };
+
+  // Share links. Reading one needs no sign-in: the link is the permission, for one match and nothing else.
+  const shares = opts.shares;
+  if (shares) {
+    const misses = new LoginLimiter(30, 15 * 60_000);
+    app.get("/api/shared/:token", (c) => {
+      c.header("Cache-Control", "no-store");
+      const key = `share|${clientAddress(c)}`;
+      if (misses.retryAfterMs(key) > 0) return c.json({ error: "too many attempts; try again later" }, 429);
+      const found = shares.find(c.req.param("token"));
+      const view = found ? (() => {
+        const d = registry.get(found.userId).service.detail(found.sessionId);
+        return d ? sharedView(d) : null;
+      })() : null;
+      if (!view) {
+        misses.fail(key);
+        return c.json({ error: "not found" }, 404);
+      }
+      return c.json(view satisfies SharedMatch);
+    });
+    app.get("/api/shares", (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      return c.json({ shares: shares.list(u.id, c.req.query("sessionId") || undefined) } satisfies SharesResponse);
+    });
+    app.post("/api/shares", async (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      const body = CreateShareBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid request", details: z.flattenError(body.error) }, 400);
+      const detail = registry.get(u.id).service.detail(body.data.sessionId);
+      if (!detail || detail.session.kind !== "match") return c.json({ error: "only a match can be shared" }, 404);
+      const share = shares.create(u.id, body.data.sessionId, body.data.expiresInDays ?? null);
+      return share ? c.json(share, 201) : c.json({ error: "too many share links; revoke some you don't use" }, 409);
+    });
+    app.delete("/api/shares/:token", (c) => {
+      const u = asUser(c);
+      if (!("id" in u)) return u;
+      return shares.revoke(u.id, c.req.param("token")) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+    });
+  }
+
   // The service's own ballchasing token: sealed on disk, never sent back, used only to download replays kept on the service.
   const bc = opts.ballchasing;
   if (bc) {
-    const asUser = (c: Context) => {
-      const u = apiUser(c);
-      if (u && "error" in u) return u.error;
-      if (!u) return c.json({ error: "not signed in" }, 401);
-      c.header("Cache-Control", "no-store");
-      return u;
-    };
     app.get("/api/service/ballchasing", (c) => {
       const u = asUser(c);
       return "id" in u ? c.json(bc.job.statusOf(u.id)) : u;

@@ -1,5 +1,6 @@
 import type { LoginBody, MeResponse } from "./auth.ts";
 import type { CreateDeviceBody, CreatedDevice, DevicesResponse, ServiceBallchasing } from "./sync.ts";
+import type { ShareInfo, SharedMatch, SharesResponse } from "./share.ts";
 import type { FreeplayQuery, PatchPlayerBody, PatchSessionBody, PlaySessionsQuery, PutPackBody, SessionsQuery, SummaryQuery, TrendsQuery } from "./queries.ts";
 import type { SyncStatus, SyncTestResponse } from "./sync.ts";
 import type { AppUpdateResponse, BallchasingTestResponse, ConfigPatch, ConfigPatchResponse, ConfigResponse, MeCandidate, OpenTarget, TeammateSuggestion } from "./config.ts";
@@ -71,6 +72,12 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     devices: () => get<DevicesResponse>("/api/devices"),
     createDevice: (body: CreateDeviceBody) => request<CreatedDevice>("POST", "/api/devices", body),
     revokeDevice: (id: string) => request<null>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
+    /** Share links (service only): the ones for a match, make one, stop one. */
+    shares: (sessionId: string) => get<SharesResponse>(`/api/shares?sessionId=${encodeURIComponent(sessionId)}`),
+    createShare: (sessionId: string, expiresInDays: number | null) => request<ShareInfo>("POST", "/api/shares", { sessionId, expiresInDays }),
+    revokeShare: (token: string) => request<null>("DELETE", `/api/shares/${encodeURIComponent(token)}`),
+    /** The match behind a share link (no sign-in). */
+    sharedMatch: (token: string) => get<SharedMatch>(`/api/shared/${encodeURIComponent(token)}`),
     /** The service's ballchasing token, for downloading replays you keep on it (service only). */
     serviceBallchasing: () => get<ServiceBallchasing>("/api/service/ballchasing"),
     setServiceBallchasing: (token: string) => request<ServiceBallchasing>("PUT", "/api/service/ballchasing", { token }),
