@@ -52,7 +52,14 @@ const OLD_NAME = "RL Stats Lab";
 const UPDATE_CHECK_MS = 6 * 3_600_000;
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
-app.setAppUserModelId(APP_ID);
+/**
+ * Run from source (`npm run desktop`), Whiff takes an ID of its own: Windows
+ * gives an open window the icon of a Start menu shortcut with the same ID,
+ * and on 2026-12-11 one for the source run's electron.exe ("Electron.lnk")
+ * gave the installed Whiff Electron's icon, then a blank one once that
+ * electron.exe was gone.
+ */
+app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
 
 /** %APPDATA%\Whiff: the config, window size and logs (Electron's default for the product name). */
 const userData = app.getPath("userData");
