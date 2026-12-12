@@ -10,7 +10,7 @@ const replay = (over: Partial<SessionReplay>): SessionReplay =>
   ({ state: "saved", replayId: "A".repeat(32), played: true, history: null, notOnBallchasing: false, onService: false, keep: null, matchGuid: "G1", ...over }) as SessionReplay;
 
 function renderKeep(r: SessionReplay | null) {
-  const api = { settings: vi.fn(async () => ({ server: false })), keepReplay: vi.fn(async () => ({ ok: true })) } as unknown as ApiClient;
+  const api = { settings: vi.fn(async () => ({ server: false })), keepReplay: vi.fn(async () => ({ ok: true })), serviceBallchasing: vi.fn(async () => ({ set: false, lastRunAt: null, lastFound: 0, lastError: null })) } as unknown as ApiClient;
   render(
     <ApiProvider client={api}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

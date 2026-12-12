@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { SessionReplay } from "@rl/api-contract";
-import { useKeepReplay, useSettings } from "../lib/api.tsx";
+import type { ServiceBallchasing, SessionReplay } from "@rl/api-contract";
+import { useKeepReplay, useServiceBallchasing, useSettings } from "../lib/api.tsx";
 import styles from "./ReplayKeep.module.css";
 
 /**
@@ -13,6 +13,7 @@ export function ReplayKeep({ replay }: { replay: SessionReplay | null }) {
   const keepIt = useKeepReplay();
   const settings = useSettings();
   const [confirming, setConfirming] = useState(false);
+  const bc = useServiceBallchasing(settings.data?.server === true);
   if (!replay || replay.onService == null || !replay.matchGuid) return null;
   const onService = replay.onService;
   const onPc = replay.state === "saved";
@@ -37,7 +38,7 @@ export function ReplayKeep({ replay }: { replay: SessionReplay | null }) {
       </label>
       <span className="muted" role="status">
         {where}
-        {wanted && !onService ? (server ? " (waiting for the desktop app to send it)" : " (sending…)") : ""}
+        {wanted && !onService ? ` (${waiting(server, onPc, bc.data)})` : ""}
       </span>
       {confirming && (
         <span className={styles.confirm} role="alert">
@@ -59,4 +60,12 @@ export function ReplayKeep({ replay }: { replay: SessionReplay | null }) {
       {keepIt.isError && <span role="alert">Couldn’t change it: {keepIt.error.message}</span>}
     </div>
   );
+}
+
+/** What a ticked replay that isn't on the service is waiting for. */
+function waiting(server: boolean, onPc: boolean, bc: ServiceBallchasing | undefined): string {
+  if (!server && onPc) return "sending…";
+  if (bc && !bc.set) return server ? "no file here to send and no ballchasing key saved; save one on the Devices page" : "not on this PC; the service can fetch it from ballchasing once you save a key there";
+  if (bc?.lastError) return `the service couldn’t fetch it from ballchasing: ${bc.lastError}`;
+  return server ? "the service will look for it on ballchasing, or the desktop app can send it" : "not on this PC; the service will look for it on ballchasing";
 }
