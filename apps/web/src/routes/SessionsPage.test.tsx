@@ -110,6 +110,8 @@ function renderAt(url: string, ui?: Partial<UiSettings>, sum: SummaryResponse = 
   const api = {
     sessions: vi.fn(async () => ({ items, nextCursor: null })),
     summary: vi.fn(async () => sum),
+    // Freeplay in the last 14 days: 25 and 20 minutes played.
+    freeplay: vi.fn(async () => ({ recent: { freeplay: [{ startedAt: Date.now(), activeSeconds: 1500 }, { startedAt: Date.now(), activeSeconds: 1200 }], matches: [] } })),
     ...(ui ? { config: vi.fn(async () => ({ ui: { ...DEFAULT_UI, ...ui } })) } : {}),
   } as unknown as ApiClient;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -135,7 +137,19 @@ describe("Sessions screen", () => {
     expect(within(record).getByText("50% won")).toHaveAttribute("data-outcome", "win");
     expect(within(record).getByText("100% MVP")).toHaveClass("mvp");
     expect(within(cards).queryByText(/Solo/)).toBeNull();
-    expect(within(cards).getByText("Practice")).toBeInTheDocument();
+    expect(await within(cards).findByText("Practice")).toBeInTheDocument();
+  });
+
+  it("Practice: freeplay minutes in the last 14 days, whatever the filters, linking to Practice (2026-12-12)", async () => {
+    const { api } = renderAt("/sessions?teamSize=2&result=win");
+    const cards = await screen.findByRole("region", { name: "Summary" });
+    const card = (await within(cards).findByText("Practice")).closest(".card") as HTMLElement;
+    expect(card).toHaveTextContent("45 min");
+    expect(within(card).getByRole("link", { name: "Freeplay, last 14 days" })).toHaveAttribute("href", "/practice");
+    // From local midnight 13 days ago: today and the 13 days before it, as on the Practice page.
+    const d = new Date();
+    const since = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 13).getTime();
+    expect(api.freeplay).toHaveBeenCalledWith({ since, recentSince: since });
   });
 
   it("leaves the MVP share out when the wins are all 1s (no MVP there)", async () => {
@@ -208,10 +222,9 @@ describe("Sessions screen", () => {
     }
   });
 
-  it("drops the Practice card under a filter that lists only matches, and asks for every filter", async () => {
+  it("asks for every filter", async () => {
     const { api } = renderAt("/sessions?teamSize=2&result=win");
-    const cards = await screen.findByRole("region", { name: "Summary" });
-    expect(within(cards).queryByText("Practice")).toBeNull();
+    await screen.findByRole("region", { name: "Summary" });
     expect(api.summary).toHaveBeenLastCalledWith(expect.objectContaining({ teamSize: 2, result: "win" }));
   });
 

@@ -26,7 +26,7 @@ export const RECENT_WEEKS = 12;
 const weekStart = (n: number, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) - 7 * n).getTime();
 
 /** Local midnight `n` days before today's. */
-const daysAgo = (n: number, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).getTime();
+export const daysAgo = (n: number, now = new Date()) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).getTime();
 
 const speedText = (p: number | null) => (p === null ? "Unknown speed" : `${p}% speed`);
 

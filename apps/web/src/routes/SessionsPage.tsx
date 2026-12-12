@@ -9,7 +9,8 @@ import { StarToggle } from "../components/StarToggle.tsx";
 import { TagList } from "../components/Tags.tsx";
 import { HelpTip } from "../components/HelpTip.tsx";
 import { AtRiskLine } from "../components/ReplayPanels.tsx";
-import { useConfig, useSessions, useSummary } from "../lib/api.tsx";
+import { useConfig, useFreeplay, useSessions, useSummary } from "../lib/api.tsx";
+import { daysAgo, formatDuration, RECENT_DAYS } from "./PracticePage.tsx";
 import { gridVars, useColumns } from "../lib/columns.ts";
 import { cachedUi } from "../lib/ui-prefs.ts";
 import {
@@ -91,7 +92,7 @@ export function SessionsPage() {
         </div>
         {summary.data && (
           <aside className={styles.side}>
-            <SummaryCards summary={summary.data} filters={filters} matchesOnly={matchesOnly} />
+            <SummaryCards summary={summary.data} filters={filters} />
             <AtRiskLine />
           </aside>
         )}
@@ -119,20 +120,24 @@ const rate = (r: Record3) => r.wins / (r.wins + r.losses);
 /**
  * Cards about the matches the list shows, every filter applied. A card that
  * says nothing here is left out: Solo · With teammates when the teammates
- * chip already picks one (or one side has no decided matches), Practice under
- * a filter that lists only matches.
+ * chip already picks one (or one side has no decided matches). The exception
+ * is Practice: freeplay in the last 14 days whatever the filters, counted as
+ * the Practice page counts it (time played without pauses, sessions of 5
+ * minutes or more).
  */
 function SummaryCards({
   summary,
   filters,
-  matchesOnly,
 }: {
   summary: SummaryResponse;
   filters: { with?: "solo" | "party"; result?: "win" | "loss" | "mvp" };
-  matchesOnly: boolean;
 }) {
   const { record } = summary;
   const stats = summary.stats as SummaryResponse["stats"] | undefined;
+  // Same until midnight, so the query key holds across renders.
+  const recentSince = daysAgo(RECENT_DAYS - 1);
+  const freeplay = useFreeplay({ since: recentSince, recentSince });
+  const recentPractice = freeplay.data?.recent.freeplay.reduce((n, f) => n + f.activeSeconds, 0);
   const done = record.wins + record.losses;
   const mvpBadge = (of: number) =>
     of > 0 && (
@@ -224,7 +229,9 @@ function SummaryCards({
         ]
       : []),
     ...(summary.replayStats && summary.replayStats.matches > 0 ? [replayCard(summary.replayStats)] : []),
-    ...(!matchesOnly && summary.practiceSeconds > 0 ? [{ label: "Practice", value: formatMinutes(summary.practiceSeconds), sub: "freeplay and training" }] : []),
+    ...(recentPractice !== undefined
+      ? [{ label: "Practice", value: formatDuration(recentPractice), sub: <Link to="/practice">Freeplay, last {RECENT_DAYS} days</Link> }]
+      : []),
   ];
   if (!cards.length) return null;
   return (

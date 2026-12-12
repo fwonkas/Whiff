@@ -11,7 +11,7 @@ It reads the game's official [Stats API](https://www.rocketleague.com/developer/
 ## What you get
 
 - **Every match recorded:** score, goals, assists, saves, shots, touches and your share of them, with whether you played solo or with known teammates. Ranked, tournaments, private matches and the extra modes; casual matches only if you want them.
-- **Sessions:** your matches, newest first, with filters for mode, teammates, result, replay status and dates, and cards that sum up what's listed (win rate, MVP share, close games, per-match averages, numbers from your replays).
+- **Sessions:** your matches, newest first, with filters for mode, teammates, result, replay status and dates, and cards that sum up what's listed (win rate, MVP share, close games, per-match averages, numbers from your replays), plus a Practice card with your freeplay time over the last 14 days, whatever the filters.
 - **Match pages:** the goal timeline, a top-down map of every touch, the scoreboard and, from the saved replay, boost, positioning, 50/50s, races to the ball and moments worth reviewing. A **Watch** button jumps the game straight to any moment.
 - **Practice:** freeplay and training sessions are recorded too. The Practice page lists your freeplay by day (time played, game speed, touches, touches per minute, aerial share, hit speed, goals and tags; freeplay under 5 minutes, mostly while queueing, is hidden unless you ask for it), beside cards for the last 14 days (freeplay each day, with that day's wins and losses), each of the last 12 weeks (freeplay beside win rate), warming up (play sessions that began with a freeplay session of 5+ minutes against those that didn't, on results; the cards count only freeplay of 5+ minutes unless short sessions are shown). The cards compare with ranked 1s, 2s and 3s only, unless Settings → Game & replays → "Compare practice with all matches" is on, and touches per minute over time.
 - **Teammates:** everyone who's been on your team, with how many matches you've played together, your record and win rate with them (against your overall) and when you last played. Star a player to make them a known teammate. Each player has a page with your record together by mode, your averages with and without them, theirs with you, tags, Markdown notes and your matches together.
@@ -42,7 +42,7 @@ The tray icon turns gray while recording is paused and gets an orange badge when
 
 ### Sessions and matches
 
-**Sessions** lists everything you've played. The chips above it filter by mode (1s, 2s, 3s or an extra mode), teammates, result, replay status, dates and stars; the filters are in the page address, so a bookmark keeps them. The cards beside the list describe exactly what's listed.
+**Sessions** lists everything you've played. The chips above it filter by mode (1s, 2s, 3s or an extra mode), teammates, result, replay status, dates and stars; the filters are in the page address, so a bookmark keeps them. The cards beside the list describe exactly what's listed, except Practice: freeplay time in the last 14 days (counted as on the Practice page), linking there.
 
 Star a match to keep it handy: the star at the start of its row, or beside the title on its page. The ★ chip lists only starred matches (with how many there are). Stars stay when matches are re-imported.
 
