@@ -109,6 +109,12 @@ export const UiSettings = z.object({
    * on those pages starts.
    */
   showTrendsPractice: z.boolean().default(false),
+  /**
+   * Play saved replays at 2x (every replay in the run) or 1x: the default for
+   * the Play controls' checkbox, and what the tray's shortcut and menu use.
+   * 2x misses a few touches in matches never recorded live (item 17).
+   */
+  replaysAt2x: z.boolean().default(true),
   /** The last choice for "Quit Rocket League when done" when playing saved replays. */
   quitAfterReplays: z.boolean().default(false),
   /** Desktop app: open the dashboard every time Whiff starts, start at sign-in included (it always does on the very first start). */

@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ReplayMatchItem, ReplaysResponse } from "@rl/api-contract";
 import { useConfig, usePatchConfig, useReplayActions, useReplays, useSettings } from "../lib/api.tsx";
@@ -122,9 +122,10 @@ function PlayPanel({ data }: { data: ReplaysResponse }) {
 
 /**
  * What there is to play and the buttons for it, or the run's progress and
- * Stop. With "Quit Rocket League when done" where the app can close the game
- * (the desktop app): the last choice is remembered, and it can be changed
- * while the replays play.
+ * Stop. "Play at 2x" starts from Settings → Game & replays' default and
+ * applies to every replay in the run. With "Quit Rocket League when done"
+ * where the app can close the game (the desktop app): the last choice is
+ * remembered, and it can be changed while the replays play.
  */
 function PlayControls({ data }: { data: ReplaysResponse }) {
   const { play, stop, quitWhenDone } = useReplayActions();
@@ -132,6 +133,11 @@ function PlayControls({ data }: { data: ReplaysResponse }) {
   const config = useConfig();
   const patch = usePatchConfig();
   const quitId = useId();
+  const fastId = useId();
+  // This run's choice; until one is made, the default from Settings.
+  const [fastChoice, setFast] = useState<boolean | null>(null);
+  const fast = fastChoice ?? config.data?.ui.replaysAt2x ?? true;
+  const speed = fast ? 2 : 1;
   const needsGameId = useId();
   const b = data.backfill;
   const { unrecorded, recorded, seconds } = data.toPlay;
@@ -148,8 +154,14 @@ function PlayControls({ data }: { data: ReplaysResponse }) {
     </label>
   );
   const failure = play.data && !play.data.ok ? play.data.reason : play.isError ? play.error.message : null;
-  // Real time plus loading and countdowns: the backfill's own estimate once it runs.
-  const estimate = seconds ? formatMinutes(seconds + total * 20) : null;
+  // Game time at the run's speed plus loading and countdowns: the backfill's own estimate once it runs.
+  const estimate = seconds ? formatMinutes(seconds / speed + total * 20) : null;
+  const fastToggle = (
+    <label className={styles.check} htmlFor={fastId}>
+      <input id={fastId} type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} />
+      <span>Play at 2x</span>
+    </label>
+  );
   if (b.running) {
     return (
       <>
@@ -178,12 +190,14 @@ function PlayControls({ data }: { data: ReplaysResponse }) {
           )}
           {recorded > 0 && (
             <li>
-              {recorded} recorded: {recorded === 1 ? "adds" : "add"} opponents’ data, at 2x
+              {recorded} recorded: {recorded === 1 ? "adds" : "add"} opponents’ data
             </li>
           )}
           {estimate && <li>About {estimate}</li>}
         </ul>
       )}
+      {total > 0 && fastToggle}
+      {total > 0 && fast && unrecorded > 0 && <p className={styles.panelText}>At 2x, never-recorded matches miss a few touches.</p>}
       {total > 0 && quitToggle}
       {/* A wrapper carries the hint: disabled buttons don't show hover text in every browser. */}
       <div className={styles.buttons} title={!data.gameConnected && total > 0 ? "Start Rocket League to play them" : undefined}>
@@ -192,7 +206,7 @@ function PlayControls({ data }: { data: ReplaysResponse }) {
             type="button"
             className={styles.button}
             data-kind="primary"
-            onClick={() => play.mutate({ all: false, quitWhenDone: quit })}
+            onClick={() => play.mutate({ all: false, quitWhenDone: quit, speed })}
             disabled={!data.gameConnected || play.isPending}
           >
             Play new matches
@@ -203,7 +217,7 @@ function PlayControls({ data }: { data: ReplaysResponse }) {
             type="button"
             className={styles.button}
             data-kind={unrecorded > 0 ? undefined : "primary"}
-            onClick={() => play.mutate({ all: true, quitWhenDone: quit })}
+            onClick={() => play.mutate({ all: true, quitWhenDone: quit, speed })}
             disabled={!data.gameConnected || play.isPending}
             aria-describedby={!data.gameConnected ? needsGameId : undefined}
           >

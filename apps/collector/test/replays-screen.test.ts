@@ -64,6 +64,10 @@ describe("GET /api/replays", () => {
 
     // Playing needs the game.
     await expect(api.startBackfill()).rejects.toThrow(/Rocket League isn't running/);
+    // A speed for the whole run: 1x or 2x only (2026-12-12).
+    await expect(api.startBackfill(true, false, 2)).rejects.toThrow(/Rocket League isn't running/);
+    const bad = await fetch(`http://127.0.0.1:${running.port}/api/replays/backfill`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ speed: 3 }) });
+    expect(bad.status).toBe(400);
     await expect(api.fetchMissingFromBallchasing()).rejects.toThrow(/no ballchasing API key/);
   });
 });

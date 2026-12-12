@@ -128,6 +128,9 @@ function ensureConfigFile() {
   if (Object.keys(additions).length) writeConfigFile({ ...file, ...additions });
 }
 
+/** Settings → Game & replays → "Play saved replays at 2x" (on by default). */
+const replaySpeed = (): 1 | 2 => ((readConfigFile().ui as { replaysAt2x?: unknown } | undefined)?.replaysAt2x === false ? 1 : 2);
+
 function toggleBackfill() {
   if (!collector) return;
   if (collector.backfillProgress().running) {
@@ -135,7 +138,7 @@ function toggleBackfill() {
     return;
   }
   // The shortcut plays everything left: new matches first, then the extra data for recorded ones.
-  const result = collector.startBackfill({ includeRecorded: true });
+  const result = collector.startBackfill({ includeRecorded: true, speed: replaySpeed() });
   if (!result.started) notify("Can't play saved replays", `${result.reason ?? "Unknown reason"}.`);
 }
 
@@ -898,8 +901,9 @@ async function offerStatsApi(fromMenu = false) {
 async function offerBackfill() {
   if (!collector) return;
   const plan = collector.backfillPlan();
-  // About what Backfill estimates: play at normal speed plus 20 s per replay.
-  const ms = (ids: string[]) => ids.reduce((n, id) => n + (plan.seconds[id] ?? 320) * 1000 + 20_000, 0);
+  // About what Backfill estimates: play at the chosen speed plus 20 s per replay.
+  const speed = replaySpeed();
+  const ms = (ids: string[]) => ids.reduce((n, id) => n + ((plan.seconds[id] ?? 320) * 1000) / speed + 20_000, 0);
   if (!plan.unrecorded.length && !plan.recorded.length) {
     await dialog.showMessageBox({ title: APP_NAME, message: "Every saved replay has already been played through." });
     return;
@@ -918,7 +922,7 @@ async function offerBackfill() {
     cancelId: 2,
   });
   if (response === 2) return;
-  const result = collector.startBackfill({ includeRecorded: response === 1 });
+  const result = collector.startBackfill({ includeRecorded: response === 1, speed });
   if (!result.started) {
     await dialog.showMessageBox({ title: APP_NAME, message: `Couldn't start: ${result.reason ?? "unknown reason"}.` });
   }

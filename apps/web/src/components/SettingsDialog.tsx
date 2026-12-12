@@ -457,6 +457,16 @@ function GamePanel({ config, save }: PanelProps) {
     <>
       <Section title="Replays">
         <ReplaysOverview />
+        <Toggle
+          id={`${id}-2x`}
+          checked={config.ui.replaysAt2x}
+          onChange={(v) => save({ ui: { replaysAt2x: v } })}
+          label="Play saved replays at 2x"
+        />
+        <p className={`muted ${styles.hint}`}>
+          The default for “Play at 2x” when playing saved replays, and what the tray’s shortcut uses. Twice as fast, but matches never recorded live
+          miss a few touches (up to 7%).
+        </p>
       </Section>
       <Section title="Replay review">
         <Row label="Start a jump" hint="How far before a goal a replay jump starts. The review section can change it per jump." htmlFor={`${id}-lead`}>

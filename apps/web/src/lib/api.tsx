@@ -271,7 +271,8 @@ export function useReplayActions() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: keys.replays() });
   return {
     play: useMutation({
-      mutationFn: ({ all, quitWhenDone }: { all: boolean; quitWhenDone: boolean }) => api.startBackfill(all, quitWhenDone).catch(refusal),
+      mutationFn: ({ all, quitWhenDone, speed }: { all: boolean; quitWhenDone: boolean; speed?: 1 | 2 }) =>
+        api.startBackfill(all, quitWhenDone, speed).catch(refusal),
       onSettled: refresh,
     }),
     stop: useMutation({ mutationFn: () => api.stopBackfill(), onSettled: refresh }),

@@ -122,7 +122,7 @@ export interface RunningCollector {
    * first, then (with includeRecorded) the rest, which add opponents' car data.
    * Refused while a live session is open or the game isn't connected.
    */
-  startBackfill(options?: { includeRecorded?: boolean; quitWhenDone?: boolean }): { started: boolean; queued: number; reason?: string };
+  startBackfill(options?: { includeRecorded?: boolean; quitWhenDone?: boolean; speed?: 1 | 2 }): { started: boolean; queued: number; reason?: string };
   stopBackfill(): void;
   /** While replays play: whether the game is closed when they finish. */
   setBackfillQuit(on: boolean): void;
@@ -442,8 +442,8 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     analysis: analysisFor,
     replays: {
       overview: () => handle.replays(),
-      startBackfill: (includeRecorded, quitWhenDone) => {
-        const r = handle.startBackfill({ includeRecorded, quitWhenDone });
+      startBackfill: (includeRecorded, quitWhenDone, speed) => {
+        const r = handle.startBackfill({ includeRecorded, quitWhenDone, speed });
         return r.started ? { ok: true, queued: r.queued } : { ok: false, reason: r.reason ?? "couldn't start" };
       },
       stopBackfill: () => handle.stopBackfill(),
@@ -785,8 +785,11 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       if (active && active.kind !== "replay") return { started: false, queued: 0, reason: "you're in a match or practice" };
       const plan = backfillPlan();
       const items = [
-        ...plan.unrecorded.map((replayId) => ({ replayId, seconds: plan.seconds[replayId] ?? null, speed: BACKFILL_SPEED })),
-        ...(options.includeRecorded ? plan.recorded.map((replayId) => ({ replayId, seconds: plan.seconds[replayId] ?? null, speed: BACKFILL_RECORDED_SPEED })) : []),
+        // One speed for the whole run when asked (the Play controls' "Play at 2x"); else 1x for matches never recorded, 2x for the rest.
+        ...plan.unrecorded.map((replayId) => ({ replayId, seconds: plan.seconds[replayId] ?? null, speed: options.speed ?? BACKFILL_SPEED })),
+        ...(options.includeRecorded
+          ? plan.recorded.map((replayId) => ({ replayId, seconds: plan.seconds[replayId] ?? null, speed: options.speed ?? BACKFILL_RECORDED_SPEED }))
+          : []),
       ];
       const ids = items.map((i) => i.replayId);
       if (!ids.length) return { started: false, queued: 0, reason: "no saved replays left to play" };
@@ -850,9 +853,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
         toPlay: {
           unrecorded: plan.unrecorded.length,
           recorded: plan.recorded.length,
-          seconds:
-            plan.unrecorded.reduce((n, id) => n + (plan.seconds[id] ?? 0) / BACKFILL_SPEED, 0) +
-            plan.recorded.reduce((n, id) => n + (plan.seconds[id] ?? 0) / BACKFILL_RECORDED_SPEED, 0),
+          seconds: [...plan.unrecorded, ...plan.recorded].reduce((n, id) => n + (plan.seconds[id] ?? 0), 0),
         },
         backfill: { running: p.running, current: p.current, done: p.done, failed: p.failed, remaining: p.remaining, remainingMs: p.remainingMs, quitWhenDone: p.quitWhenDone },
         ballchasing: { configured: !!opts.ballchasingToken?.(), ...ballchasingProgress, upload: uploader.status() },

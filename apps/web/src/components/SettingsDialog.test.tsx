@@ -98,7 +98,7 @@ describe("replays in settings", () => {
     expect(within(notice).getByRole("link")).toHaveAttribute("href", "/sessions/m3");
     expect(within(dialog).getByText("Only in Match History")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Play new matches" }));
-    expect(api.startBackfill).toHaveBeenCalledWith(false, false);
+    expect(api.startBackfill).toHaveBeenCalledWith(false, false, 2);
     // Closing the game afterwards is only offered where the app can do it.
     expect(within(dialog).queryByRole("checkbox", { name: "Quit Rocket League when done" })).toBeNull();
   });
@@ -114,7 +114,28 @@ describe("replays in settings", () => {
     // Not running: nothing to tell the run.
     expect(api.setBackfillQuit).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Play all 3" }));
-    expect(api.startBackfill).toHaveBeenCalledWith(true, true);
+    expect(api.startBackfill).toHaveBeenCalledWith(true, true, 2);
+  });
+
+  it("plays at 2x or 1x: the checkbox starts from the setting and sets the whole run (2026-12-12)", async () => {
+    const { api } = renderAt("/sessions#settings/game");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const fast = await within(dialog).findByRole("checkbox", { name: "Play at 2x" });
+    expect(fast).toBeChecked();
+    // 900 s of game time for 3 replays: at 2x, 450 s plus 20 s each; at 1x, 900 s plus 20 s each.
+    expect(within(dialog).getByText("About 9 min")).toBeInTheDocument();
+    expect(within(dialog).getByText("At 2x, never-recorded matches miss a few touches.")).toBeInTheDocument();
+    await userEvent.click(fast);
+    expect(within(dialog).getByText("About 16 min")).toBeInTheDocument();
+    // This run only: the default stays.
+    expect(api.patchConfig).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Play all 3" }));
+    expect(api.startBackfill).toHaveBeenCalledWith(true, false, 1);
+
+    // The default, in the same tab.
+    const setting = within(dialog).getByRole("checkbox", { name: "Play saved replays at 2x" });
+    await userEvent.click(setting);
+    expect(api.patchConfig).toHaveBeenCalledWith({ ui: { replaysAt2x: false } });
   });
 
   it("while replays play, the choice can still be changed", async () => {
@@ -142,7 +163,7 @@ describe("Play in the header", () => {
     expect(within(panel).getByText("2 never recorded: become new matches")).toBeInTheDocument();
     expect(within(panel).getByRole("checkbox", { name: "Quit Rocket League when done", hidden: true })).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Play new matches", hidden: true }));
-    expect(api.startBackfill).toHaveBeenCalledWith(false, false);
+    expect(api.startBackfill).toHaveBeenCalledWith(false, false, 2);
   });
 
   it("shows the run's progress while replays play, with Stop", async () => {

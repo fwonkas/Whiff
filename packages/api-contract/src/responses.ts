@@ -381,6 +381,7 @@ export interface ReplaysResponse {
   counts: { matches: number; saved: number; played: number; inHistory: number; atRisk: number; missing: number };
   /** Saved replays not played through yet: of matches never recorded (new matches) and of recorded ones (extra data). */
   /** `seconds`: real time to play them, at the speed each plays (recorded ones at 2x). */
+  /** `seconds`: their game time at 1x (divide by the speed for the run). */
   toPlay: { unrecorded: number; recorded: number; seconds: number };
   backfill: {
     running: boolean;

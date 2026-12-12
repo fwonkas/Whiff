@@ -94,8 +94,9 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     launchGame: () => request<LaunchGameResponse>("POST", "/api/game/launch"),
     /** The Replays screen. */
     replays: () => get<ReplaysResponse>("/api/replays"),
-    startBackfill: (includeRecorded = false, quitWhenDone = false) =>
-      request<ReplayActionResponse>("POST", "/api/replays/backfill", { includeRecorded, quitWhenDone }),
+    /** `speed`: every replay at 1x or 2x; left out, never-recorded matches at 1x and recorded ones at 2x. */
+    startBackfill: (includeRecorded = false, quitWhenDone = false, speed?: 1 | 2) =>
+      request<ReplayActionResponse>("POST", "/api/replays/backfill", { includeRecorded, quitWhenDone, speed }),
     /** Change, while replays play, whether the game is closed when they finish. */
     setBackfillQuit: (on: boolean) => request<ReplayActionResponse>("POST", "/api/replays/backfill/quit-when-done", { on }),
     stopBackfill: () => request<ReplayActionResponse>("POST", "/api/replays/backfill/stop"),

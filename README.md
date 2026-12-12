@@ -64,7 +64,7 @@ Windows' focus settings can hide notifications while you play. To always see the
 
 Live play only reports your own team's cars, and nothing at all for a match you didn't record. Playing a saved replay through the game fills that in: every player's data for recorded matches, and a whole new match for ones that weren't recorded.
 
-Use **Play N** in the dashboard's header (it shows how many are left) or the tray's **Replays** menu. **Play new matches** plays only replays of matches Whiff didn't record; **Play all** plays the rest too, at double speed. It stops when you start a match or freeplay. Tick **Quit Rocket League when done** to close the game when the last one finishes, so you can start it and walk away.
+Use **Play N** in the dashboard's header (it shows how many are left) or the tray's **Replays** menu. **Play new matches** plays only replays of matches Whiff didn't record; **Play all** plays the rest too. **Play at 2x** plays them at double speed (on by default; change the default under Settings → Game & replays): twice as fast, but matches Whiff didn't record miss a few touches at 2x. It stops when you start a match or freeplay. Tick **Quit Rocket League when done** to close the game when the last one finishes, so you can start it and walk away.
 
 ### Keyboard shortcuts
 

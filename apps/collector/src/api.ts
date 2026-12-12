@@ -28,7 +28,7 @@ export interface ApiOptions {
   /** The Replays screen: status, and playing or downloading the missing ones. */
   replays?: {
     overview(): ReplaysResponse;
-    startBackfill(includeRecorded: boolean, quitWhenDone: boolean): ReplayActionResponse;
+    startBackfill(includeRecorded: boolean, quitWhenDone: boolean, speed?: 1 | 2): ReplayActionResponse;
     stopBackfill(): void;
     setBackfillQuit(on: boolean): void;
     fetchFromBallchasing(): ReplayActionResponse;
@@ -184,10 +184,10 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
   app.post("/api/replays/backfill", async (c) => {
     if (!replays) return noReplays(c);
     const body = z
-      .object({ includeRecorded: z.boolean().default(false), quitWhenDone: z.boolean().default(false) })
+      .object({ includeRecorded: z.boolean().default(false), quitWhenDone: z.boolean().default(false), speed: z.union([z.literal(1), z.literal(2)]).optional() })
       .safeParse((await c.req.json().catch(() => ({}))) ?? {});
     if (!body.success) return invalid(c, body.error);
-    const r = replays.startBackfill(body.data.includeRecorded, body.data.quitWhenDone);
+    const r = replays.startBackfill(body.data.includeRecorded, body.data.quitWhenDone, body.data.speed);
     return c.json(r, r.ok ? 202 : 409);
   });
   app.post("/api/replays/backfill/quit-when-done", async (c) => {
