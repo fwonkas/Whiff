@@ -87,25 +87,25 @@ export class BallchasingJob {
     const dir = replayDir(data);
     const have = new Set(listSavedReplays([dir]).flatMap((r) => (r.matchGuid ? [r.matchGuid.toUpperCase()] : [])));
     const now = this.now();
-    let kept = 0;
     let there = 0;
     let recent = 0;
-    const missing = data.db.liveMatchesForReplays().filter((m) => {
-      if (data.db.keepOnService(m.matchGuid) !== true) return false;
-      kept++;
-      if (have.has(m.matchGuid)) {
+    let unknown = 0;
+    const kept = data.db.keptGuids();
+    const missing: NonNullable<ReturnType<typeof data.db.matchForReplay>>[] = [];
+    for (const guid of kept) {
+      const m = data.db.matchForReplay(guid);
+      if (!m) {
+        unknown++;
+      } else if (have.has(guid)) {
         there++;
-        return false;
+      } else {
+        const checked = data.db.ballchasingCheck(guid);
+        if (!force && checked && !checked.found && now - checked.checkedAt <= RETRY_MS) recent++;
+        else missing.push(m);
       }
-      const checked = data.db.ballchasingCheck(m.matchGuid);
-      if (!force && checked && !checked.found && now - checked.checkedAt <= RETRY_MS) {
-        recent++;
-        return false;
-      }
-      return true;
-    });
+    }
     if (!missing.length) {
-      const note = `${kept} replay(s) marked to keep; ${there} already on the service${recent ? `; ${recent} not on ballchasing when last asked (asked again after 6 hours)` : ""}`;
+      const note = `${kept.length} replay(s) marked to keep; ${there} already on the service${unknown ? `; ${unknown} for a match not saved here` : ""}${recent ? `; ${recent} not on ballchasing when last asked (asked again after 6 hours)` : ""}`;
       this.status.set(userId, { lastRunAt: this.now(), lastFound: 0, lastError: null, lastNote: note });
       return;
     }

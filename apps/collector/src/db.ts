@@ -679,6 +679,24 @@ export class StatsDb {
     return rows.map((r) => ({ ...r, matchGuid: r.matchGuid.toUpperCase() }));
   }
 
+  /** GUIDs marked "Keep replay on server" (true), whatever kind of session their match is. */
+  keptGuids(): string[] {
+    return (this.db.prepare("SELECT key, value FROM field_versions WHERE key LIKE 'replay:%:keep'").all() as { key: string; value: string }[])
+      .filter((r) => r.value === "true")
+      .map((r) => r.key.slice("replay:".length, -":keep".length).toUpperCase());
+  }
+
+  /** What is needed to look a match up on ballchasing, for a match with this GUID (the live recording before one rebuilt from its replay). */
+  matchForReplay(guid: string): { sessionId: string; matchGuid: string; endedAt: number; arena: string | null; scoreBlue: number | null; scoreOrange: number | null } | null {
+    const r = this.db
+      .prepare(
+        `SELECT id AS sessionId, ended_at AS endedAt, arena, score_blue AS scoreBlue, score_orange AS scoreOrange FROM sessions
+         WHERE kind = 'match' AND upper(match_guid) = ? ORDER BY source = 'live' DESC, started_at DESC LIMIT 1`,
+      )
+      .get(guid.toUpperCase()) as { sessionId: string; endedAt: number; arena: string | null; scoreBlue: number | null; scoreOrange: number | null } | undefined;
+    return r ? { ...r, matchGuid: guid.toUpperCase() } : null;
+  }
+
   /** The saved match with this GUID (the live recording before one rebuilt from its replay). */
   matchIdByGuid(guid: string): string | null {
     const row = this.db

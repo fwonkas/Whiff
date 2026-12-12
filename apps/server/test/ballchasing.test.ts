@@ -210,6 +210,18 @@ describe("the service's ballchasing download", () => {
     expect(job.statusOf(aliceId).lastError).toMatch(/rate limit/);
   });
 
+  it("looks up a match whatever its source, and says when a kept replay is for a match it doesn't have", async () => {
+    tokens.set(aliceId, TOKEN);
+    const data = registry.get(aliceId);
+    data.db.db.prepare("UPDATE sessions SET source = 'replay' WHERE match_guid IS NOT NULL").run();
+    data.db.setKeepOnService(guid, true);
+    data.db.setKeepOnService("0".repeat(32), true);
+    await job.runFor(aliceId);
+    expect(hasFile()).toBe(true);
+    await job.runFor(aliceId);
+    expect(job.statusOf(aliceId).lastNote).toBe("2 replay(s) marked to keep; 1 already on the service; 1 for a match not saved here");
+  });
+
   it("ticking the box in the browser starts a download", async () => {
     tokens.set(aliceId, TOKEN);
     const r = await web(`/api/replays/${guid}/keep`, "POST", { keep: true });
