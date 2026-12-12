@@ -106,6 +106,8 @@ export function createApiClient(baseUrl = "", fetchImpl: typeof fetch = (...a) =
     /** Delete a match from the database (the raw recording stays; re-ingesting skips it). */
     deleteSession: (id: string) => request<null>("DELETE", `/api/sessions/${encodeURIComponent(id)}`),
     /** Download a match's replay from ballchasing into the replays folder. */
+    /** Copy a match's replay from the Whiff service into the game's replays folder (desktop app only). */
+    fetchReplayFromService: (id: string) => request<BallchasingFetchResponse>("POST", `/api/sessions/${encodeURIComponent(id)}/replay/service`),
     fetchReplayFromBallchasing: (id: string) => request<BallchasingFetchResponse>("POST", `/api/sessions/${encodeURIComponent(id)}/replay/ballchasing`),
     /** Start Rocket League (desktop app only). */
     launchGame: () => request<LaunchGameResponse>("POST", "/api/game/launch"),

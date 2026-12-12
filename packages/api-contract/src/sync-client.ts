@@ -83,6 +83,12 @@ export function createSyncClient(baseUrl: string, token: string, fetchImpl: type
       if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
       return { bytes: new Uint8Array(await res.arrayBuffer()), sha256: res.headers.get("x-whiff-sha256") ?? "" };
     },
+    /** A replay file back from the service, with the checksum it was stored under. */
+    getReplay: async (replayId: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; sha256: string }> => {
+      const res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}/sync/replays/${encodeURIComponent(replayId)}`, { headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")) || res.statusText);
+      return { bytes: new Uint8Array(await res.arrayBuffer()), sha256: res.headers.get("x-whiff-sha256") ?? "" };
+    },
     /** Edits made here (notes, tags, stars...). */
     putEdits: (body: FieldEditsBody) => request<FieldEditsResult>("POST", "/edits", body),
     /** Edits made on the service or other devices after sequence number `since`; with `waitSeconds` (up to 25) it holds the request until there is one. */

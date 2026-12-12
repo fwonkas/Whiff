@@ -143,6 +143,20 @@ export function useFetchReplayFromBallchasing(sessionId: string) {
   });
 }
 
+/** Copy a match's replay from the Whiff service into the replays folder, then refresh its review. */
+export function useFetchReplayFromService(sessionId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.fetchReplayFromService(sessionId).catch(refusal),
+    onSuccess: (r) => {
+      if (!r.ok) return;
+      void queryClient.invalidateQueries({ queryKey: keys.review(sessionId) });
+      void queryClient.invalidateQueries({ queryKey: keys.replays() });
+    },
+  });
+}
+
 /** 409 and 503 carry { ok: false, reason } bodies; surface them as results, not errors. */
 function refusal(e: unknown): { ok: false; reason: string } {
   const message = e instanceof Error ? e.message : String(e);

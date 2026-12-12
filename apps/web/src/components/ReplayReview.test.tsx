@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_UI, type ApiClient, type ReplayGotoResponse, type ReviewResponse, type UiSettings } from "@rl/api-contract";
+import { DEFAULT_UI, type ApiClient, type ReplayGotoResponse, type ReviewResponse, type SessionReplay, type UiSettings } from "@rl/api-contract";
 import { ApiProvider } from "../lib/api.tsx";
 import { LiveStatusContext } from "../lib/live.ts";
 import { ReplayReview } from "./ReplayReview.tsx";
@@ -24,12 +24,14 @@ function renderReview(
   ballchasing = false,
   live: { connected: boolean; gameConnected: boolean } | null = null,
   ui: Partial<UiSettings> | null = null,
+  listed: SessionReplay | null = null,
 ) {
   const api = {
     ...(ui ? { config: vi.fn(async () => ({ ui: { ...DEFAULT_UI, ...ui } })) } : {}),
     settings: vi.fn(async () => ({ replayLeadSeconds: 8, canLaunchGame: false, replayAgainShortcut: "Ctrl+Alt+R", ballchasing })),
     review: vi.fn(async () => data),
     fetchReplayFromBallchasing: vi.fn(async () => ({ ok: true, replayId: REPLAY })),
+    fetchReplayFromService: vi.fn(async () => ({ ok: true, replayId: REPLAY })),
     replayGoto: vi.fn(async () => gotoResult),
   } as unknown as ApiClient;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -37,7 +39,7 @@ function renderReview(
     <ApiProvider client={api}>
       <QueryClientProvider client={queryClient}>
         <LiveStatusContext.Provider value={live && { activity: null, ...live }}>
-          <ReplayReview sessionId="m1" />
+          <ReplayReview sessionId="m1" replay={listed} />
         </LiveStatusContext.Provider>
       </QueryClientProvider>
     </ApiProvider>,
@@ -111,6 +113,24 @@ describe("Replay review", () => {
     // The review is fetched again and now has the replay.
     expect(await screen.findByRole("button", { name: "Watch the goal conceded at 4:11" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /ballchasing/ })).toBeNull();
+  });
+
+  it("offers to get the replay from the service when only the service has it, then offers Watch", async () => {
+    const listed = { state: "missing", replayId: REPLAY, played: true, history: null, notOnBallchasing: false, onService: true, keep: true, matchGuid: "G1" } as SessionReplay;
+    const api = renderReview(review({ replay: null }), undefined, true, null, null, listed);
+    const get = await screen.findByRole("button", { name: "Get it from the service" });
+    expect(screen.getByRole("button", { name: "Get it from ballchasing" })).toBeTruthy();
+    vi.mocked(api.review).mockResolvedValue(review());
+    await userEvent.click(get);
+    expect(api.fetchReplayFromService).toHaveBeenCalledWith("m1");
+    expect(await screen.findByRole("button", { name: "Watch the goal conceded at 4:11" })).toBeTruthy();
+  });
+
+  it("doesn't offer the service when it doesn't have the file", async () => {
+    const listed = { state: "missing", replayId: null, played: false, history: null, notOnBallchasing: false, onService: false, keep: null, matchGuid: "G1" } as SessionReplay;
+    renderReview(review({ replay: null }), undefined, true, null, null, listed);
+    await screen.findByRole("button", { name: "Get it from ballchasing" });
+    expect(screen.queryByRole("button", { name: "Get it from the service" })).toBeNull();
   });
 
   it("says why ballchasing didn't have it", async () => {

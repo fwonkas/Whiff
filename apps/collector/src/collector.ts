@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { WebSocketServer, type WebSocket as WsClient } from "ws";
-import { DEFAULT_UPLOAD_RULES, type UploadRules } from "@rl/api-contract";
+import { createSyncClient, DEFAULT_UPLOAD_RULES, type UploadRules } from "@rl/api-contract";
 import type { ConfigPatch, ConfigPatchResponse, ConfigResponse, LaunchGameResponse, LiveMessage, ReplayAnalysisResponse, ReplayGotoResponse, ReplayMatchItem, ReplaysResponse, SessionListItem } from "@rl/api-contract";
 import type { CollectorConfig, Session } from "@rl/domain";
 import { GameCommand, parseMessage } from "@rl/schema";
@@ -24,6 +24,7 @@ import { SubtrWorker, type SubtrWorkerOptions } from "./subtr/pool.ts";
 import { configView, dashboardAddresses, writeSettingsPatch, type DesktopHooks } from "./settings.ts";
 import { loadConfig } from "./config.ts";
 import { SyncAgent, testSyncConnection } from "./sync-agent.ts";
+import { restoreReplays } from "./sync-replays.ts";
 
 /** Changes are gathered this long before open dashboards are told to fetch again. */
 const CHANGE_BROADCAST_MS = 500;
@@ -169,6 +170,7 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
     replayDirs,
     matchHistoryWarn,
     serviceReplays: () => (opts.settingsFile && loadConfig(opts.settingsFile).syncUrl ? db.serviceReplays() : null),
+    serviceGuids: () => (opts.settingsFile && loadConfig(opts.settingsFile).syncUrl ? db.serviceReplayGuids() : null),
   });
   // One raw log per game launch (each connection to the game), named for when it connected.
   const rawFor = (at: number) => new RawLogWriter(join(opts.rawDir, `${new Date(at).toISOString().replace(/[:.]/g, "-").slice(0, 19)}.ndjson`));
@@ -488,6 +490,27 @@ export async function startCollector(opts: CollectorOptions): Promise<RunningCol
       replayAgainShortcut: opts.replayAgainShortcut?.() ?? null,
       ballchasing: !!opts.ballchasingToken?.(),
     }),
+    fetchFromService: settingsPath
+      ? async (sessionId) => {
+          const c = loadConfig(settingsPath);
+          if (!c.syncUrl || !c.syncToken) return { ok: false, reason: "no Whiff service is set up" };
+          const guid = db.matchGuidOf(sessionId);
+          const replayId = guid ? db.serviceReplayGuids().get(guid) : undefined;
+          if (!replayId) return { ok: false, reason: "the service doesn't have this match's replay" };
+          const dir = replayDirs.find((d) => existsSync(d)) ?? replayDirs[0];
+          if (!dir) return { ok: false, reason: "no replays folder" };
+          try {
+            const r = await restoreReplays({ dir, client: createSyncClient(c.syncUrl, c.syncToken), only: [replayId], log });
+            if (r.failed.length) return { ok: false, reason: r.failed[0]!.reason };
+            if (!r.restored.length) return { ok: false, reason: "the file is already in the replays folder" };
+            service.invalidate(sessionId, guid);
+            service.invalidateReplayStatus();
+            return { ok: true, replayId };
+          } catch (e) {
+            return { ok: false, reason: `couldn't reach the service (${e instanceof Error ? e.message : String(e)})` };
+          }
+        }
+      : undefined,
     fetchReplay: opts.ballchasingToken
       ? async (id) => {
           const r = await fetchReplays([id]);

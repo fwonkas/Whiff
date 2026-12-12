@@ -197,6 +197,8 @@ export interface ReplayFileInfo {
   replayId: string;
   size: number;
   sha256: string;
+  /** The match the replay is of (from its header), so a PC can find the file for a match. */
+  matchGuid?: string | null;
 }
 export interface ReplayFileList {
   replays: ReplayFileInfo[];

@@ -5,6 +5,7 @@ import { ReplayKeep } from "./ReplayKeep.tsx";
 import { LAUNCHING_TEXT, useWatchControls } from "../lib/replay-controls.ts";
 import {
   useFetchReplayFromBallchasing,
+  useFetchReplayFromService,
   useLaunchGame,
   useReplayGoto,
   useReview,
@@ -47,6 +48,7 @@ export function ReplayReview({
   const { data, isPending, isError, error } = useReview(sessionId);
   const goto = useReplayGoto();
   const download = useFetchReplayFromBallchasing(sessionId);
+  const fromService = useFetchReplayFromService(sessionId);
   const live = useSharedLiveStatus();
   const launch = useLaunchGame();
   // Unknown (no shell around this) counts as running; the collector answers either way.
@@ -190,6 +192,20 @@ export function ReplayReview({
             </button>
           )}
         </p>
+      )}
+      {!canWatch && !settings.data?.server && listed?.onService === true && (
+        <div className={styles.fetch}>
+          <button type="button" className={styles.watch} onClick={() => fromService.mutate()} disabled={fromService.isPending}>
+            {fromService.isPending ? "Getting it from the service…" : "Get it from the service"}
+          </button>
+          <span className="muted" role="status">
+            {fromService.isError
+              ? `Couldn’t reach the collector: ${fromService.error.message}`
+              : fromService.data && !fromService.data.ok
+                ? `Couldn’t get it: ${fromService.data.reason}.`
+                : ""}
+          </span>
+        </div>
       )}
       {!canWatch && settings.data?.ballchasing && (
         <div className={styles.fetch}>

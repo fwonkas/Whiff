@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { MAX_REPLAY_BYTES, type SyncClient } from "@rl/api-contract";
 import type { StatsDb } from "./db.ts";
 import type { SavedReplay } from "./replay-files.ts";
@@ -59,7 +60,7 @@ export async function syncReplays(o: ReplayUploadOptions): Promise<ReplayUploadR
       await o.client.putReplay(r.replayId, bytes, createHash("sha256").update(bytes).digest("hex"));
       report.sent++;
       // Counts as backed up only after the next refresh shows the service's own checksum; until then the size is all that is known.
-      o.db.setServiceReplays([...there.values(), { replayId: r.replayId, size: bytes.length, sha256: null }]);
+      o.db.setServiceReplays([...there.values(), { replayId: r.replayId, size: bytes.length, sha256: null, matchGuid: r.matchGuid }]);
       there.set(r.replayId, { replayId: r.replayId, size: bytes.length, sha256: "" });
     } catch (e) {
       report.failed.push({ replayId: r.replayId, reason: e instanceof Error ? e.message : String(e) });
@@ -91,4 +92,63 @@ export function backedUpOnService(db: StatsDb, replayId: string, path: string): 
     hashCache.set(path, { size: st.size, mtime: st.mtimeMs, sha256: sha });
   }
   return sha === theirs.sha256;
+}
+
+export interface ReplayRestoreOptions {
+  /** Where the game's replays are. */
+  dir: string;
+  client: SyncClient;
+  /** Only these replay ids (a match's own file), else every replay the service holds. */
+  only?: readonly string[];
+  log?: (message: string) => void;
+  progress?: (done: number, total: number) => void;
+  cancelled?: () => boolean;
+}
+
+export interface ReplayRestoreReport {
+  restored: string[];
+  /** Already in the folder. */
+  unchanged: number;
+  failed: { replayId: string; reason: string }[];
+}
+
+/**
+ * Brings replays back from the service into the game's replays folder: the
+ * ones it holds that the folder lacks. A file already there is never replaced
+ * (the game's own file stays), and a download whose checksum doesn't match
+ * what the service stored is thrown away.
+ */
+export async function restoreReplays(o: ReplayRestoreOptions): Promise<ReplayRestoreReport> {
+  const report: ReplayRestoreReport = { restored: [], unchanged: 0, failed: [] };
+  mkdirSync(o.dir, { recursive: true });
+  const wanted = o.only ? new Set(o.only.map((i) => i.toUpperCase())) : null;
+  const todo = [];
+  for (const r of (await o.client.replays()).replays) {
+    if (wanted && !wanted.has(r.replayId.toUpperCase())) continue;
+    if (existsSync(join(o.dir, `${r.replayId}.replay`))) report.unchanged++;
+    else todo.push(r);
+  }
+  let done = 0;
+  o.progress?.(0, todo.length);
+  for (const r of todo) {
+    if (o.cancelled?.()) break;
+    const tmp = join(o.dir, `${r.replayId}.replay.tmp`);
+    try {
+      const { bytes, sha256: stored } = await o.client.getReplay(r.replayId);
+      const actual = createHash("sha256").update(bytes).digest("hex");
+      if (actual !== r.sha256 || (stored && actual !== stored)) throw new Error("the download didn't match its checksum");
+      writeFileSync(tmp, bytes);
+      renameSync(tmp, join(o.dir, `${r.replayId}.replay`));
+      report.restored.push(r.replayId);
+    } catch (e) {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // none made
+      }
+      report.failed.push({ replayId: r.replayId, reason: e instanceof Error ? e.message : String(e) });
+    }
+    o.progress?.(++done, todo.length);
+  }
+  return report;
 }

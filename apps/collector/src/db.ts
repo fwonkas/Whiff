@@ -257,7 +257,9 @@ export class StatsDb {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
     this.db.exec(FIELDS_SCHEMA);
-    if (!(this.db.prepare("PRAGMA table_info(service_replays)").all() as { name: string }[]).some((c) => c.name === "sha256")) this.db.exec("ALTER TABLE service_replays ADD COLUMN sha256 TEXT");
+    const replayCols = (this.db.prepare("PRAGMA table_info(service_replays)").all() as { name: string }[]).map((c) => c.name);
+    if (!replayCols.includes("sha256")) this.db.exec("ALTER TABLE service_replays ADD COLUMN sha256 TEXT");
+    if (!replayCols.includes("match_guid")) this.db.exec("ALTER TABLE service_replays ADD COLUMN match_guid TEXT");
     this.fields = new FieldVersions(this.db);
     // Columns added after the first release. Re-ingest with --force to fill them.
     const columns = (this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
@@ -677,6 +679,11 @@ export class StatsDb {
       )
       .all() as { sessionId: string; matchGuid: string; endedAt: number; arena: string | null; scoreBlue: number | null; scoreOrange: number | null }[];
     return rows.map((r) => ({ ...r, matchGuid: r.matchGuid.toUpperCase() }));
+  }
+
+  /** A session's match GUID, upper case. */
+  matchGuidOf(sessionId: string): string | null {
+    return this.sessionRow(sessionId)?.match_guid?.toUpperCase() ?? null;
   }
 
   /** GUIDs marked "Keep replay on server" (true), whatever kind of session their match is. */
@@ -1147,12 +1154,12 @@ export class StatsDb {
   }
 
   /** Remembers which replay files the service holds (desktop side), replacing the last list. */
-  setServiceReplays(files: readonly { replayId: string; size: number; sha256?: string | null }[]): void {
+  setServiceReplays(files: readonly { replayId: string; size: number; sha256?: string | null; matchGuid?: string | null }[]): void {
     this.db.exec("BEGIN");
     try {
       this.db.exec("DELETE FROM service_replays");
-      const add = this.db.prepare("INSERT OR REPLACE INTO service_replays (replay_id, size, sha256) VALUES (?, ?, ?)");
-      for (const f of files) add.run(f.replayId.toUpperCase(), f.size, f.sha256 ?? null);
+      const add = this.db.prepare("INSERT OR REPLACE INTO service_replays (replay_id, size, sha256, match_guid) VALUES (?, ?, ?, ?)");
+      for (const f of files) add.run(f.replayId.toUpperCase(), f.size, f.sha256 ?? null, f.matchGuid?.toUpperCase() ?? null);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1165,6 +1172,11 @@ export class StatsDb {
   serviceReplayFile(replayId: string): { size: number; sha256: string | null } | null {
     const r = this.db.prepare("SELECT size, sha256 FROM service_replays WHERE replay_id = ?").get(replayId.toUpperCase()) as { size: number; sha256: string | null } | undefined;
     return r ?? null;
+  }
+
+  /** The service's replay file for each match GUID it knows. */
+  serviceReplayGuids(): Map<string, string> {
+    return new Map((this.db.prepare("SELECT match_guid, replay_id FROM service_replays WHERE match_guid IS NOT NULL").all() as { match_guid: string; replay_id: string }[]).map((r) => [r.match_guid, r.replay_id]));
   }
 
   serviceReplays(): Map<string, number> {

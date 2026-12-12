@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { backedUpOnService, ingestRecording, pushRecordings, restoreRecordings, StatsDb, SyncAgent } from "@rl/collector";
+import { backedUpOnService, ingestRecording, pushRecordings, restoreRecordings, restoreReplays, StatsDb, StatsService, SyncAgent } from "@rl/collector";
 import { createSyncClient } from "@rl/api-contract";
 import type { CreatedDevice, SessionsResponse } from "@rl/api-contract";
 import { fixture, ME } from "../../collector/test/fixtures.ts";
@@ -280,6 +280,11 @@ describe("replays on the service", () => {
     await expect.poll(onServer, { timeout: 5_000 }).toContain(fileA);
     expect(await onServer()).not.toContain(fileB);
     expect(pc.serviceReplays().get(fileA)).toBeGreaterThan(0);
+    await a.syncNow();
+    a.replaysChanged();
+    await a.syncNow();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(pc.serviceReplayGuids().get(guidA.toUpperCase())).toBe(fileA);
     // Backed up only once the service's own checksum for it has come back and matches the file here.
     a.replaysChanged();
     await a.syncNow();
@@ -307,6 +312,46 @@ describe("replays on the service", () => {
     // The copy removed from the web is no longer counted as a backup.
     expect(backedUpOnService(pc, fileB, join(folder, `${fileB}.replay`))).toBe(false);
     expect(backedUpOnService(pc, fileA, join(folder, `${fileA}.replay`))).toBe(true);
+    // A PC with no file for the match still knows the service has it (the "Get it from the service" case).
+    const noFiles = new StatsService(pc, { replayDirs: [], serviceReplays: () => pc.serviceReplays(), serviceGuids: () => pc.serviceReplayGuids() });
+    const st = noFiles.replayStatus();
+    expect(st.get(idA)).toMatchObject({ state: expect.not.stringMatching(/^saved$/), onService: true });
+    expect(st.get(idB)).toMatchObject({ onService: false });
     expect(idA).not.toBe(idB);
+  });
+
+  it("gives a replay back, with its checksum, and restores it into a folder without replacing anything", async () => {
+    const [, guid] = guids()[0]!;
+    const id = "F6".repeat(16);
+    const bytes = replayFile(guid, 777);
+    await putReplay(id, bytes);
+    const list = await client().replays();
+    expect(list.replays.find((r) => r.replayId === id)).toMatchObject({ matchGuid: guid.toUpperCase(), size: bytes.length, sha256: sha(bytes) });
+
+    const res = await call(`/sync/replays/${id}`, { headers: { authorization: `Bearer ${sync.token}` } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-whiff-sha256")).toBe(sha(bytes));
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    expect((await call(`/sync/replays/${"0".repeat(32)}`, { headers: { authorization: `Bearer ${sync.token}` } })).status).toBe(404);
+    expect((await call(`/sync/replays/nope`, { headers: { authorization: `Bearer ${sync.token}` } })).status).toBe(400);
+    expect((await call(`/sync/replays/${id}`)).status).toBe(401);
+
+    const folder = join(dir, "restored-replays");
+    const only = await restoreReplays({ dir: folder, client: client(), only: [id] });
+    expect(only).toMatchObject({ restored: [id], failed: [] });
+    expect(readFileSync(join(folder, `${id}.replay`))).toEqual(Buffer.from(bytes));
+    // Again: it's there, nothing is replaced. A file already in the folder is left alone.
+    expect((await restoreReplays({ dir: folder, client: client(), only: [id] })).unchanged).toBe(1);
+    const all = await restoreReplays({ dir: folder, client: client() });
+    expect(all.failed).toEqual([]);
+    expect(all.restored).not.toContain(id);
+
+    // A download that doesn't match what the service stored is thrown away.
+    const bad = { ...client(), getReplay: async () => ({ bytes: new Uint8Array([1, 2, 3]), sha256: "" }) };
+    const other = join(dir, "restored-bad");
+    const r = await restoreReplays({ dir: other, client: bad as never, only: [id] });
+    expect(r.failed[0]?.reason).toMatch(/checksum/);
+    expect(existsSync(join(other, `${id}.replay`))).toBe(false);
+    expect(existsSync(join(other, `${id}.replay.tmp`))).toBe(false);
   });
 });

@@ -1,16 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createWriteStream, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { createReadStream, createWriteStream, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Hono } from "hono";
 import { MAX_REPLAY_BYTES, REPLAY_FILE_ID, type ReplayFileList, type SyncSaved } from "@rl/api-contract";
-import { readReplayHeader } from "@rl/collector";
+import { readReplayHeader, replaySummary } from "@rl/collector";
 import type { UserData } from "./registry.ts";
 import type { SyncEnv } from "./sync.ts";
 
 export function ensureReplayTables(data: UserData): void {
-  data.db.db.exec("CREATE TABLE IF NOT EXISTS sync_replays (replay_id TEXT PRIMARY KEY, size INTEGER NOT NULL, sha256 TEXT NOT NULL, received_at INTEGER NOT NULL)");
+  data.db.db.exec("CREATE TABLE IF NOT EXISTS sync_replays (replay_id TEXT PRIMARY KEY, size INTEGER NOT NULL, sha256 TEXT NOT NULL, received_at INTEGER NOT NULL, match_guid TEXT)");
+  if (!(data.db.db.prepare("PRAGMA table_info(sync_replays)").all() as { name: string }[]).some((c) => c.name === "match_guid")) data.db.db.exec("ALTER TABLE sync_replays ADD COLUMN match_guid TEXT");
 }
 
 export const replayDir = (data: UserData) => join(data.dir, "replays");
@@ -19,6 +20,7 @@ interface Row {
   replay_id: string;
   size: number;
   sha256: string;
+  match_guid?: string | null;
 }
 
 /**
@@ -63,15 +65,16 @@ export async function storeReplay(data: UserData, replayId: string, body: Readab
     drop();
     return { ok: false, status: 400, error: "the checksum doesn't match" };
   }
+  let guid: string | null = null;
   try {
     if (size === 0) throw new Error("empty");
-    readReplayHeader(tmp);
+    guid = replaySummary(readReplayHeader(tmp)).matchGuid;
   } catch {
     drop();
     return { ok: false, status: 400, error: "not a Rocket League replay" };
   }
   renameSync(tmp, join(dir, `${replayId}.replay`));
-  data.db.db.prepare("INSERT OR REPLACE INTO sync_replays (replay_id, size, sha256, received_at) VALUES (?, ?, ?, ?)").run(replayId, size, sha, now());
+  data.db.db.prepare("INSERT OR REPLACE INTO sync_replays (replay_id, size, sha256, received_at, match_guid) VALUES (?, ?, ?, ?, ?)").run(replayId, size, sha, now(), guid);
   data.service.invalidateReplayStatus();
   return { ok: true, saved: true };
 }
@@ -80,7 +83,7 @@ export async function storeReplay(data: UserData, replayId: string, body: Readab
 export function adoptReplay(data: UserData, replayId: string, now: () => number): void {
   const bytes = readFileSync(join(replayDir(data), `${replayId}.replay`));
   const sha = createHash("sha256").update(bytes).digest("hex");
-  data.db.db.prepare("INSERT OR IGNORE INTO sync_replays (replay_id, size, sha256, received_at) VALUES (?, ?, ?, ?)").run(replayId, bytes.length, sha, now());
+  data.db.db.prepare("INSERT OR IGNORE INTO sync_replays (replay_id, size, sha256, received_at, match_guid) VALUES (?, ?, ?, ?, ?)").run(replayId, bytes.length, sha, now(), replaySummary(readReplayHeader(join(replayDir(data), `${replayId}.replay`))).matchGuid);
   data.service.invalidateReplayStatus();
 }
 
@@ -112,8 +115,35 @@ export function storageUsed(data: UserData): { recordingsBytes: number; replaysB
 
 export function mountReplayRoutes(app: Hono<SyncEnv>, dataFor: (userId: string) => UserData, now: () => number): void {
   app.get("/replays", (c) => {
-    const rows = dataFor(c.get("user").id).db.db.prepare("SELECT replay_id, size, sha256 FROM sync_replays ORDER BY replay_id").all() as unknown as Row[];
-    return c.json({ replays: rows.map((r) => ({ replayId: r.replay_id, size: r.size, sha256: r.sha256 })) } satisfies ReplayFileList);
+    const data = dataFor(c.get("user").id);
+    const rows = data.db.db.prepare("SELECT replay_id, size, sha256, match_guid FROM sync_replays ORDER BY replay_id").all() as unknown as Row[];
+    // Files stored before the match was recorded get it now, from the file's header.
+    for (const r of rows) {
+      if (r.match_guid) continue;
+      try {
+        r.match_guid = replaySummary(readReplayHeader(join(replayDir(data), `${r.replay_id}.replay`))).matchGuid;
+        if (r.match_guid) data.db.db.prepare("UPDATE sync_replays SET match_guid = ? WHERE replay_id = ?").run(r.match_guid, r.replay_id);
+      } catch {
+        // the file is gone or unreadable: listed without a match
+      }
+    }
+    return c.json({ replays: rows.map((r) => ({ replayId: r.replay_id, size: r.size, sha256: r.sha256, matchGuid: r.match_guid ?? null })) } satisfies ReplayFileList);
+  });
+
+  app.get("/replays/:id", (c) => {
+    const id = c.req.param("id").toUpperCase();
+    if (!REPLAY_FILE_ID.test(id)) return c.json({ error: "not a replay id" }, 400);
+    const data = dataFor(c.get("user").id);
+    const row = data.db.db.prepare("SELECT size, sha256 FROM sync_replays WHERE replay_id = ?").get(id) as { size: number; sha256: string } | undefined;
+    if (!row) return c.json({ error: "no such replay" }, 404);
+    let stream: ReturnType<typeof createReadStream>;
+    try {
+      statSync(join(replayDir(data), `${id}.replay`));
+      stream = createReadStream(join(replayDir(data), `${id}.replay`));
+    } catch {
+      return c.json({ error: "no such replay" }, 404);
+    }
+    return new Response(Readable.toWeb(stream) as ReadableStream, { headers: { "content-type": "application/octet-stream", "content-length": String(row.size), "x-whiff-sha256": row.sha256, "cache-control": "no-store" } });
   });
 
   app.put("/replays/:id", async (c) => {

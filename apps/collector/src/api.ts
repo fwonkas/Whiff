@@ -23,6 +23,8 @@ export interface ApiOptions {
   launchGame?: () => Promise<LaunchGameResponse>;
   /** Download a match's replay from ballchasing. Absent without an API key. */
   fetchReplay?: (sessionId: string) => Promise<BallchasingFetchResponse>;
+  /** Copy a match's replay from the Whiff service into the replays folder. Absent without a service. */
+  fetchFromService?: (sessionId: string) => Promise<BallchasingFetchResponse>;
   /** A match's analysis from its saved replay. Null: no such match. */
   analysis?: (sessionId: string) => ReplayAnalysisResponse | null;
   /** The Replays screen: status, and playing or downloading the missing ones. */
@@ -87,7 +89,7 @@ function sameOrigin(c: Context): boolean {
 const invalid = (c: Context, error: z.ZodError) => c.json({ error: "invalid request", details: z.flattenError(error) }, 400);
 
 /** The read API, plus the two small writes (pack tags and notes). */
-export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, config, replays, analysis, sync, replayKeep }: ApiOptions) {
+export function createApi({ service, gameConnected, webRoot, replayGoto, replayWatch, deleteMatch, settings, launchGame, fetchReplay, fetchFromService, config, replays, analysis, sync, replayKeep }: ApiOptions) {
   const app = new Hono();
 
   app.use("/api/*", async (c, next) => {
@@ -127,6 +129,12 @@ export function createApi({ service, gameConnected, webRoot, replayGoto, replayW
     if (!replayGoto) return c.json({ ok: false, reason: "replay control isn't available" } satisfies ReplayGotoResponse, 503);
     const r = await replayGoto(body.data);
     return c.json(r, r.ok ? 202 : 409);
+  });
+
+  app.post("/api/sessions/:id/replay/service", async (c) => {
+    if (!fetchFromService) return c.json({ ok: false, reason: "there is no Whiff service to get it from" } satisfies BallchasingFetchResponse, 503);
+    const r = await fetchFromService(c.req.param("id"));
+    return c.json(r, r.ok ? 200 : 409);
   });
 
   app.post("/api/sessions/:id/replay/ballchasing", async (c) => {

@@ -98,6 +98,8 @@ export class StatsService {
       hostedReplays?: boolean;
       /** The desktop app's view of the replay files the service holds; null when no service is set up. */
       serviceReplays?: () => ReadonlyMap<string, number> | null;
+  /** The service's replay file for each match GUID, when there is a service. */
+  serviceGuids?: () => ReadonlyMap<string, string> | null;
     } = {},
   ) {}
 
@@ -174,6 +176,7 @@ export class StatsService {
     const noUpload = this.db.notOnBallchasing();
     const held = this.options.serviceReplays?.();
     const serviceFiles = held ? Object.fromEntries(held) : null;
+    const serviceByGuid = held ? this.options.serviceGuids?.() : null;
     const dayMs = 86_400_000;
     const online = this.db.liveOnlineMatches();
     const history = online
@@ -194,7 +197,7 @@ export class StatsService {
         playedFast: fast.has(guid) && !live.has(guid),
         history: state === "in-history" && pos ? { position: pos.i, daysLeft: Math.max(0, Math.ceil(MATCH_HISTORY_DAYS - (now - pos.endedAt) / dayMs)), atRisk: risk.has(id) } : null,
         notOnBallchasing: noUpload.has(guid),
-        onService: this.options.hostedReplays ? !!file : serviceFiles ? (file ?? played.get(guid) ?? "").toUpperCase() in serviceFiles : null,
+        onService: this.options.hostedReplays ? !!file : serviceFiles ? (file ?? played.get(guid) ?? "").toUpperCase() in serviceFiles || !!serviceByGuid?.has(guid) : null,
         keep: this.db.keepOnService(guid) ?? null,
         matchGuid: guid,
       });
