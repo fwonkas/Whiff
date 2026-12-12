@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+data
+*.db
+*.db-*
+whiff.config.json
+rl-stats-lab.config.json
+apps/desktop/*
+!apps/desktop/package.json
+apps/web/dist
+**/dist
+**/release
+docs
+*.md
+!README.md

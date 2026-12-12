@@ -17,7 +17,7 @@ function reason(e: unknown): string {
   return "Couldn’t reach the server.";
 }
 
-export function LoginPage() {
+export function LoginPage({ sso = false }: { sso?: boolean }) {
   const login = useLogin();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -45,6 +45,11 @@ export function LoginPage() {
         <button type="submit" className={styles.submit} disabled={login.isPending}>
           {login.isPending ? "Signing in…" : "Sign in"}
         </button>
+        {sso && (
+          <a className={styles.sso} href="/sso">
+            Sign in with your YunoHost account
+          </a>
+        )}
       </form>
     </main>
   );
@@ -58,6 +63,14 @@ export function LoginPage() {
 export function AuthGate({ children }: { children: ReactNode }) {
   const me = useMe();
   if (me.isPending) return <p className={styles.wait} role="status">Loading…</p>;
-  if (me.error instanceof ApiError && me.error.status === 401) return <LoginPage />;
+  if (me.error instanceof ApiError && me.error.status === 401) {
+    let sso = false;
+    try {
+      sso = (JSON.parse(me.error.message) as { sso?: unknown }).sso === true;
+    } catch {
+      /* not JSON */
+    }
+    return <LoginPage sso={sso} />;
+  }
   return <>{children}</>;
 }

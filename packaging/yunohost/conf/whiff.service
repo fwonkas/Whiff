@@ -1,0 +1,26 @@
+[Unit]
+Description=Whiff service
+After=network.target
+
+[Service]
+Type=simple
+User=__APP__
+Group=__APP__
+WorkingDirectory=__INSTALL_DIR__/app
+EnvironmentFile=__INSTALL_DIR__/whiff.env
+ExecStart=__NODEJS_DIR__/bin/npm run server
+Environment=__NODEJS_PATH__
+StandardOutput=append:/var/log/__APP__/__APP__.log
+StandardError=inherit
+Restart=on-failure
+RestartSec=5
+
+# Only the data folder and the log can be written.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=__DATA_DIR__ /var/log/__APP__
+
+[Install]
+WantedBy=multi-user.target

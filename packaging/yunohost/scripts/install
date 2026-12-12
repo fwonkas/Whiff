@@ -1,0 +1,31 @@
+#!/bin/bash
+# UNVERIFIED on a real YunoHost; see manifest.toml.
+source _common.sh
+source /usr/share/yunohost/helpers
+
+ynh_script_progression "Checking the install path..."
+[ "${path:-/}" = "/" ] || ynh_die "Whiff needs a domain or subdomain of its own (it can't live in a sub-path)."
+
+ynh_script_progression "Setting up source files..."
+ynh_setup_source --dest_dir="$install_dir/app"
+
+ynh_script_progression "Installing Node.js..."
+ynh_nodejs_install
+
+ynh_script_progression "Building the app (a few minutes)..."
+build_whiff
+
+ynh_script_progression "Configuring the service..."
+ynh_config_add --template="whiff.env" --destination="$install_dir/whiff.env"
+chmod 640 "$install_dir/whiff.env"
+chown "$app:$app" "$install_dir/whiff.env"
+chown -R "$app:$app" "$install_dir" "$data_dir"
+mkdir -p "/var/log/$app" && chown "$app:$app" "/var/log/$app"
+
+ynh_config_add_nginx
+ynh_config_add_systemd
+
+yunohost service add "$app" --description="Whiff service" --log="/var/log/$app/$app.log"
+ynh_systemctl --service="$app" --action="start" --log_path="/var/log/$app/$app.log" --wait_until="Whiff service:"
+
+ynh_script_progression "Installation of $app completed"

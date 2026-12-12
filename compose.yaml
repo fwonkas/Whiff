@@ -1,0 +1,18 @@
+# The Whiff service on a Docker host.
+#   docker compose up -d --build
+#   docker compose exec -it whiff npm run server:user -- add <name> --admin
+# Then open http://<host>:49300 and sign in. Put it behind an HTTPS reverse proxy before
+# exposing it to the internet, and set WHIFF_TRUST_PROXY=1 when you do (see README).
+services:
+  whiff:
+    build: .
+    image: whiff-service
+    restart: unless-stopped
+    ports:
+      - "49300:49300"
+    environment:
+      WHIFF_TRUST_PROXY: "0"
+    volumes:
+      - whiff-data:/data
+volumes:
+  whiff-data:

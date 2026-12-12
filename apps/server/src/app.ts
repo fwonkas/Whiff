@@ -56,6 +56,8 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
   const { config, users, devices, registry } = opts;
   const limiter = opts.limiter ?? new LoginLimiter();
   const app = new Hono();
+  // For a container's health check: says the process answers, nothing about anyone's data.
+  app.get("/healthz", (c) => c.json({ ok: true }, 200, { "Cache-Control": "no-store" }));
 
   const isHttps = (c: Context) => new URL(c.req.url).protocol === "https:" || (config.trustProxy && c.req.header("x-forwarded-proto") === "https");
   const clientAddress = (c: Context): string => {
@@ -65,6 +67,8 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
     }
     return (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "local";
   };
+  /** The address the connection came from, not what a header says. */
+  const socketAddress = (c: Context): string => (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "local";
   const currentUser = (c: Context): UserRow | null => {
     const token = getCookie(c, SESSION_COOKIE);
     return token ? users.userForLogin(token) : null;
@@ -115,8 +119,26 @@ export function createServerApp(opts: { config: ServerConfig; users: Users; devi
 
   app.get("/api/auth/me", (c) => {
     const user = currentUser(c);
-    return user ? c.json(me(user)) : c.json({ error: "not signed in" }, 401);
+    return user ? c.json(me(user)) : c.json({ error: "not signed in", ...(config.ssoHeader ? { sso: true } : {}) }, 401);
   });
+
+  // Single sign-on behind a reverse proxy that has already logged the person in (YunoHost). Only here is the
+  // proxy's header believed, only from this machine, and the proxy must keep this path behind its own login
+  // (a header sent to a path it doesn't guard could be made up by anyone).
+  if (config.ssoHeader) {
+    const header = config.ssoHeader;
+    app.get("/sso", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const from = socketAddress(c);
+      if (!["127.0.0.1", "::1", "::ffff:127.0.0.1", "local"].includes(from)) return c.text("Not found", 404);
+      const name = c.req.header(header)?.trim();
+      const user = name ? await users.forSso(name, name.toLowerCase() === config.ssoAdmin?.toLowerCase()) : null;
+      if (!user) return c.text("Couldn't sign you in: the login proxy didn't name an account that can be used here.", 403);
+      const { token, maxAgeSeconds } = users.startLogin(user);
+      setCookie(c, SESSION_COOKIE, token, { httpOnly: true, sameSite: "Lax", path: "/", maxAge: maxAgeSeconds, secure: isHttps(c) });
+      return c.redirect("/", 302);
+    });
+  }
 
   // Device tokens are managed from the browser only: a token can't make or revoke tokens.
   app.get("/api/devices", (c) => {

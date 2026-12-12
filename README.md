@@ -116,6 +116,23 @@ On the service itself, a match page has **Share this match**: make a link (it ca
 
 Tick **Let them watch the replay in Whiff** and the page also gets Watch and Jump to buttons (the goals and your moments to review). They open the replay in the Whiff app on the viewer's PC: Whiff asks first, downloads the replay file through the link into their replays folder and opens it in Rocket League at that moment. They need Whiff and the game; without Whiff the buttons do nothing. You need to have kept the replay on the service. Note that the replay file contains every player's Epic ID, so anyone who watches it in Whiff gets them.
 
+### Running the service
+
+The service is the same dashboard plus accounts, sync and share links, in one process. Its data (one folder per user, plus `server.db`) lives in one folder, so back that up.
+
+**Docker**
+
+```
+docker compose up -d --build
+docker compose exec -it whiff npm run server:user -- add <name> --admin
+```
+
+Then open `http://<host>:49300`, sign in, and make a device token on the Devices page for each desktop app. The data is in the `whiff-data` volume (`/data`). Behind an HTTPS reverse proxy, set `WHIFF_TRUST_PROXY=1` in `compose.yaml` so the login cookie is marked Secure and the proxy's client address is used for rate limits. The Dockerfile has not been built on a machine with Docker yet (the build steps were run by hand).
+
+**From source:** `npm run build`, then `WHIFF_DATA_DIR=<folder> npm run server` and `npm run server:user -- add <name> --admin`. Settings come from `WHIFF_DATA_DIR`, `PORT` (49300), `HOST` (127.0.0.1), `WHIFF_WEB_ROOT`, `WHIFF_TRUST_PROXY`, `WHIFF_SSO_HEADER` and `WHIFF_SSO_ADMIN`.
+
+**YunoHost:** `packaging/yunohost/` is a package for it (not tried on a real YunoHost yet). It needs a domain or subdomain of its own. The dashboard is behind YunoHost's login, and "Sign in with your YunoHost account" on the service's login page signs you in to an account of the same name, made the first time (the admin chosen at install becomes the service's admin; everyone else is a normal user). The desktop app's sync, the API, share links and the files they load are reachable without YunoHost's login, because the service checks tokens and links itself.
+
 ### ballchasing.com
 
 With an API key from [ballchasing.com/upload](https://ballchasing.com/upload) (Settings → Ballchasing), Whiff uploads your saved replays, one a minute, newest first, without sending one twice, and titles each one on ballchasing by its playlist and start time ("Ranked Doubles 2026-11-14 20:13") instead of the name you typed when saving it. By default ranked and tournament matches upload as **public**, private matches as private and casual matches not at all; change that, or add a ballchasing group, per kind of match. A match Whiff didn't record counts as ranked until playing its replay through shows otherwise. With the key, Whiff can also download replays you uploaded but didn't save in the game.

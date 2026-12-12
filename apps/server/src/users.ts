@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { dummyHash, hashPassword, hashToken, MIN_PASSWORD_LENGTH, newToken, verifyPassword } from "./auth.ts";
 import type { ServerDb, UserRow } from "./serverdb.ts";
 
@@ -23,6 +23,19 @@ export class Users {
     const user: UserRow = { id: randomUUID(), username, passwordHash: await hashPassword(password), isAdmin, disabled: false, createdAt: this.now() };
     this.db.insertUser(user);
     return user;
+  }
+
+  /**
+   * The account for a name a trusted proxy vouched for, made on first sight.
+   * Its password is random and never shown, so only the proxy's login opens it
+   * (an admin can still set one with `passwd`). Null for a name that isn't a
+   * valid username here, or for a disabled account.
+   */
+  async forSso(username: string, makeAdmin: boolean): Promise<UserRow | null> {
+    if (!USERNAME.test(username)) return null;
+    const existing = this.db.userByName(username);
+    if (existing) return existing.disabled ? null : existing;
+    return this.add(username, randomBytes(24).toString("base64url"), makeAdmin);
   }
 
   list(): UserRow[] {

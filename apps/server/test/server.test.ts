@@ -40,7 +40,7 @@ beforeAll(async () => {
   mkdirSync(web);
   writeFileSync(join(web, "index.html"), "<!doctype html><title>Whiff</title>");
   writeFileSync(join(web, "app.js"), "console.log(1)");
-  config = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: web, trustProxy: false };
+  config = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: web, trustProxy: false, ssoHeader: null, ssoAdmin: null };
   db = new ServerDb(":memory:");
   users = new Users(db, () => clock);
   devices = new Devices(db, () => clock);

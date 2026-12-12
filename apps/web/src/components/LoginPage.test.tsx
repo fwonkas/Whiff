@@ -22,6 +22,17 @@ function renderGate(api: Partial<ApiClient>) {
 }
 
 describe("AuthGate", () => {
+  it("offers the proxy's sign-in only when the service says it has one", async () => {
+    renderGate({ me: vi.fn().mockRejectedValue(new ApiError(401, '{"error":"not signed in","sso":true}')) });
+    expect(await screen.findByRole("link", { name: /Sign in with your YunoHost account/ })).toHaveAttribute("href", "/sso");
+  });
+
+  it("has no proxy link on a plain service", async () => {
+    renderGate({ me: vi.fn().mockRejectedValue(new ApiError(401, '{"error":"not signed in"}')) });
+    await screen.findByLabelText("Username");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("asks for a login when nobody is signed in, then shows the app", async () => {
     const login = vi.fn(async () => ME);
     renderGate({ me: vi.fn().mockRejectedValue(new ApiError(401, '{"error":"not signed in"}')), login });
