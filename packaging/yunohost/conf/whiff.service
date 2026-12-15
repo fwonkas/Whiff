@@ -1,6 +1,7 @@
 [Unit]
 Description=Whiff service
 After=network.target
+RequiresMountsFor=__STORAGE_DIR__
 
 [Service]
 Type=simple
@@ -20,7 +21,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=__DATA_DIR__ /var/log/__APP__
+ReadWritePaths=__DATA_DIR__ __STORAGE_DIR__ /var/log/__APP__
 
 [Install]
 WantedBy=multi-user.target

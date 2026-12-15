@@ -14,7 +14,7 @@ export function ensureReplayTables(data: UserData): void {
   if (!(data.db.db.prepare("PRAGMA table_info(sync_replays)").all() as { name: string }[]).some((c) => c.name === "match_guid")) data.db.db.exec("ALTER TABLE sync_replays ADD COLUMN match_guid TEXT");
 }
 
-export const replayDir = (data: UserData) => join(data.dir, "replays");
+export const replayDir = (data: UserData) => data.replaysDir;
 
 interface Row {
   replay_id: string;
@@ -110,7 +110,7 @@ export function storageUsed(data: UserData): { recordingsBytes: number; replaysB
     }
     return n;
   };
-  return { recordingsBytes: total(join(data.dir, "recordings")), replaysBytes: total(replayDir(data)) };
+  return { recordingsBytes: total(data.recordingsDir), replaysBytes: total(replayDir(data)) };
 }
 
 /** A stored replay file as a response (with its checksum), or null when this user doesn't have it. */

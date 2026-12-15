@@ -46,7 +46,7 @@ async function newDevice(cookie: string, name: string, scope: "sync" | "api") {
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "whiff-sync-"));
-  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), trustProxy: false, ssoHeader: null, ssoAdmin: null };
+  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), storageDir: null, trustProxy: false, ssoHeader: null, ssoAdmin: null };
   db = new ServerDb(":memory:");
   users = new Users(db);
   devices = new Devices(db);

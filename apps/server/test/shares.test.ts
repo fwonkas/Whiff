@@ -39,7 +39,7 @@ const login = async (username: string) => {
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "whiff-share-"));
-  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), trustProxy: false, ssoHeader: null, ssoAdmin: null };
+  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), storageDir: null, trustProxy: false, ssoHeader: null, ssoAdmin: null };
   const sdb = new ServerDb(":memory:");
   users = new Users(sdb);
   registry = new UserRegistry(config.dataDir);

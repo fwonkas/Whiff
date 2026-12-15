@@ -6,6 +6,9 @@ source /usr/share/yunohost/helpers
 ynh_script_progression "Checking the install path..."
 [ "${path:-/}" = "/" ] || ynh_die "Whiff needs a domain or subdomain of its own (it can't live in a sub-path)."
 
+ynh_app_setting_set --key=storage_dir --value="${storage_dir:-}"
+prepare_storage_dir
+
 ynh_script_progression "Setting up source files..."
 ynh_setup_source --dest_dir="$install_dir/app"
 

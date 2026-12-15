@@ -30,7 +30,7 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
   const serverDb = new ServerDb(join(config.dataDir, "server.db"));
   const users = new Users(serverDb);
   const devices = new Devices(serverDb);
-  const registry = new UserRegistry(config.dataDir);
+  const registry = new UserRegistry(config.dataDir, config.storageDir);
   const tokens = new BallchasingTokens(new SecretBox(join(config.dataDir, "secret.key")), (id) => registry.dirOf(id));
   const job = new BallchasingJob(registry, tokens, { log });
   registry.onKeep = (id) => job.schedule(id);
@@ -75,7 +75,7 @@ export async function startServer(config: ServerConfig, log: (m: string) => void
   const purge = setInterval(() => users.purgeExpired(), 3_600_000);
   purge.unref();
 
-  log(`Whiff service: http://${config.host}:${port} (data in ${config.dataDir})`);
+  log(`Whiff service: http://${config.host}:${port} (data in ${config.dataDir}${config.storageDir ? `, recordings and replays in ${config.storageDir}` : ""})`);
   if (serverDb.countUsers() === 0) log("No users yet. Add one: npm run server:user -- add <name> --admin");
 
   return {

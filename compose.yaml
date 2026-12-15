@@ -12,7 +12,11 @@ services:
       - "49300:49300"
     environment:
       WHIFF_TRUST_PROXY: "0"
+      # WHIFF_STORAGE_DIR: /storage
+      # WHIFF_STORAGE_DIR: /storage
     volumes:
       - whiff-data:/data
+      # To keep recordings and replays elsewhere (a bigger disk), mount it and set WHIFF_STORAGE_DIR:
+      # - /mnt/bigdisk/whiff:/storage
 volumes:
   whiff-data:

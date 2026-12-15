@@ -40,6 +40,13 @@ ram.runtime = "200M"
     [install.admin]
     type = "user"
 
+    [install.storage_dir]
+    # Optional. Leave empty to keep everything in the app's own data folder.
+    ask.en = "Folder for match recordings and replays (optional; an absolute path that already exists, for example a mounted disk). Recordings go in <folder>/recordings/<user> and replays in <folder>/replays/<user>."
+    type = "string"
+    optional = true
+    default = ""
+
 [resources]
     [resources.sources.main]
     # Fill in when a release is tagged: url of the tag's tarball and its sha256.

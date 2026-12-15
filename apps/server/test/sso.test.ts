@@ -15,7 +15,7 @@ let registry: UserRegistry;
 let users: Users;
 
 const start = (ssoHeader: string | null): ServerApp => {
-  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), trustProxy: true, ssoHeader, ssoAdmin: "joe" };
+  const config: ServerConfig = { dataDir: join(dir, "data"), port: 0, host: "127.0.0.1", webRoot: join(dir, "none"), storageDir: null, trustProxy: true, ssoHeader, ssoAdmin: "joe" };
   const sdb = new ServerDb(":memory:");
   users = new Users(sdb);
   registry = new UserRegistry(config.dataDir);
@@ -82,5 +82,23 @@ describe("single sign-on behind a login proxy", () => {
     expect(row.passwordHash.startsWith("scrypt$")).toBe(true);
     expect(await users.authenticate("sam", "")).toBeNull();
     expect(await users.authenticate("sam", "sam")).toBeNull();
+  });
+});
+
+describe("storage folder", () => {
+  it("keeps recordings and replays in per-user subfolders of it, and the database in the data folder", () => {
+    const storage = join(dir, "bigdisk");
+    registry = new UserRegistry(join(dir, "data"), storage);
+    const u = registry.get("11111111-1111-1111-1111-111111111111");
+    expect(u.recordingsDir).toBe(join(storage, "recordings", "11111111-1111-1111-1111-111111111111"));
+    expect(u.replaysDir).toBe(join(storage, "replays", "11111111-1111-1111-1111-111111111111"));
+    expect(u.dir.startsWith(join(dir, "data"))).toBe(true);
+  });
+
+  it("defaults to the user's own folder", () => {
+    registry = new UserRegistry(join(dir, "data"));
+    const u = registry.get("22222222-2222-2222-2222-222222222222");
+    expect(u.recordingsDir).toBe(join(u.dir, "recordings"));
+    expect(u.replaysDir).toBe(join(u.dir, "replays"));
   });
 });

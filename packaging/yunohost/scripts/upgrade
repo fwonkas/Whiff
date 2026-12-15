@@ -2,6 +2,8 @@
 source _common.sh
 source /usr/share/yunohost/helpers
 
+prepare_storage_dir
+
 ynh_script_progression "Stopping the service..."
 ynh_systemctl --service="$app" --action="stop"
 

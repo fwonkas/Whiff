@@ -46,7 +46,7 @@ export function mountRecordingRoutes(app: Hono<SyncEnv>, dataFor: (userId: strin
     }
     if (!c.req.raw.body) return c.json({ error: "empty body" }, 400);
 
-    const dir = join(data.dir, "recordings");
+    const dir = data.recordingsDir;
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, `${name}.${randomBytes(6).toString("hex")}.tmp`);
     const hash = createHash("sha256");
@@ -87,7 +87,7 @@ export function mountRecordingRoutes(app: Hono<SyncEnv>, dataFor: (userId: strin
     const data = dataFor(c.get("user").id);
     const row = find(data, name);
     if (!row) return c.json({ error: "not found" }, 404);
-    const path = join(data.dir, "recordings", name);
+    const path = join(data.recordingsDir, name);
     try {
       if (statSync(path).size !== row.size) throw new Error("size");
     } catch {

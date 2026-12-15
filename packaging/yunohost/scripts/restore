@@ -2,6 +2,7 @@
 source _common.sh
 source /usr/share/yunohost/helpers
 
+prepare_storage_dir
 ynh_restore "$install_dir/whiff.env"
 ynh_restore "$data_dir"
 ynh_restore "/etc/nginx/conf.d/$domain.d/$app.conf"
