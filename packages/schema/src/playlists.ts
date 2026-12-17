@@ -24,6 +24,8 @@ export const PLAYLISTS: Record<
   4: { name: "Casual Chaos", mode: "match", teamSize: 4, ranked: false, casual: true, nonStandard: true },
   /** Seen 2026-11-13 (Joe: a casual Snow Day match); was "Unknown playlist" until then. */
   15: { name: "Casual Snow Day", mode: "match", teamSize: 3, ranked: false, casual: true, nonStandard: true },
+  /** Seen 2026-12-16 (Joe: "Tactical Snow Day", casual); was "Unknown playlist". 3v3 on the snow arenas. */
+  94: { name: "Tactical Snow Day", mode: "match", teamSize: 3, ranked: false, casual: true, nonStandard: true },
   6: { name: "Private Match", mode: "match", ranked: false, nonStandard: true },
   /**
    * Seen 2026-11-15 (Joe: "Honor Duel"): a 1v1 that follows a match, played

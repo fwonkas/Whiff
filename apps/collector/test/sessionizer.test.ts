@@ -407,6 +407,15 @@ describe("casual matches", () => {
     expect(PLAYLISTS[15]?.name).toBe("Casual Snow Day");
   });
 
+  it("Tactical Snow Day (playlist 94) is a casual extra mode, 3v3 (2026-12-16)", async () => {
+    const off = await ingestRecording(fixture("tactical-snow-day"), { ...config, recordCasual: false });
+    expect(off.sessions.filter((s) => s.kind === "match")).toEqual([]);
+    expect(off.skipped.map((s) => s.playlistId)).toEqual([94]);
+    const [m] = (await ingestRecording(fixture("tactical-snow-day"), config)).sessions.filter((s) => s.kind === "match");
+    expect([m!.playlistId, m!.teamSize, m!.arena, m!.outcome]).toEqual([94, 3, "Stadium_Winter_P", "win"]);
+    expect(PLAYLISTS[94]).toMatchObject({ name: "Tactical Snow Day", casual: true, nonStandard: true });
+  });
+
   it("leaving after all my teammates had counts as the score shows, not as left early (2026-11-15)", async () => {
     // Ranked 3s: one teammate left at 4:42, the other at 2:33 down 0–3, and I left a second later; no MatchEnded.
     const [m] = (await ingestRecording(fixture("left-after-teammates"), config)).sessions.filter((s) => s.kind === "match");
